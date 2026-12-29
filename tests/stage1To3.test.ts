@@ -214,5 +214,12 @@ describe("Stage 3: 2-Tier Playbooks & Retriever", () => {
     );
     expect(coffeeShopMarketing.selectedDomain).toBe("web_marketing");
     expect(coffeeShopMarketing.tier2Activated).toBe(true);
+
+    const smartQuoteNegation =
+      "We don\u2019t need booking or e-commerce, it\u2019s just a company website with contact form.";
+    expect(scanAmbiguitySmells(smartQuoteNegation)).toHaveLength(0);
+    const smartPb = retrievePlaybook(smartQuoteNegation);
+    expect(smartPb.selectedDomain).toBe("web_marketing");
+    expect(smartPb.tier2Activated).toBe(true);
   });
 });

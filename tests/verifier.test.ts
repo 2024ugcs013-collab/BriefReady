@@ -381,4 +381,96 @@ describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Cras
       ),
     ).toBe(true);
   });
+
+  it("enforces Bug 5-6 and Gap 9 regressions: curly quotes, orphan draft questions, Tab 2 zero leakage, and smell dismissal", () => {
+    // Bug 5: Curly apostrophes normalize cleanly while slicing verbatim.
+    const smartText = "Client\u2019s copy and \u201c40 products\u201d";
+    const smartMatch = verifyQuoteAgainstText(smartText, 'Client\'s copy');
+    expect(smartMatch.matched).toBe(true);
+    expect(smartMatch.verificationStatus).toBe("verified_normalized");
+    expect(smartMatch.verifiedQuote).toBe("Client\u2019s copy");
+
+    // Bug 6A: Orphan draft question whose linked item was blocked is dropped.
+    const baseText = "Build a modern website quickly.";
+    const basePre = runPreScan(baseText);
+    const basePb = retrievePlaybook(baseText);
+    const orphanVer = verifyAuditOutput(
+      baseText,
+      {
+        items: [
+          {
+            id: "fake_m",
+            bucket: "features",
+            status: "confirmed",
+            summary: "Shiprocket sync",
+            source_quote: "Shiprocket sync",
+          },
+        ],
+        contradictions: [],
+        missing: [],
+        questions: [
+          {
+            id: "q_fake",
+            bucket: "features",
+            priority: "P0",
+            question: "Which Shiprocket plan do you use?",
+            linked_item_ids: ["fake_m"],
+          },
+        ],
+      },
+      basePre,
+    );
+    const orphanWs = compileWorkspace(baseText, orphanVer, basePb);
+    expect(
+      [...orphanWs.clientQuestions, ...orphanWs.overflowQuestions].some((q) =>
+        q.question.includes("Shiprocket"),
+      ),
+    ).toBe(false);
+
+    // Bug 6B: Blocked hallucinations do not leak into Tab 2 EditableBrief slots.
+    const gc03 = GOLDEN_CASES.find((c) => c.id === "gc_03_negated_shop_marketing")!;
+    const n3 = normalizeInput(gc03.rawText);
+    const v3 = verifyAuditOutput(
+      n3.normalizedText,
+      gc03.hostileMockLlmOutput,
+      runPreScan(n3.normalizedText),
+    );
+    const w3 = compileWorkspace(
+      n3.normalizedText,
+      v3,
+      retrievePlaybook(n3.normalizedText),
+    );
+    const featureSlotLabels =
+      w3.briefSections
+        .find((s) => s.bucket === "features")
+        ?.slots.map((s) => s.label) ?? [];
+    expect(featureSlotLabels).not.toContain("Stripe checkout flow");
+
+    // Gap 9: LLM can dismiss literal-noun vague adjectives, but cannot suppress elastic deadlines.
+    const literalText = "Store for clean beauty products needed ASAP.";
+    const literalPre = runPreScan(literalText);
+    const cleanSmell = literalPre.smells.find(
+      (s) => s.quote.toLowerCase() === "clean",
+    )!;
+    const asapSmell = literalPre.smells.find(
+      (s) => s.quote.toLowerCase() === "asap",
+    )!;
+    const gap9Ver = verifyAuditOutput(
+      literalText,
+      {
+        items: [],
+        contradictions: [],
+        missing: [],
+        questions: [],
+        dismissed_smell_ids: [cleanSmell.id, asapSmell.id],
+      },
+      literalPre,
+    );
+    expect(
+      gap9Ver.unclearItems.some((u) => u.verifiedQuote.toLowerCase() === "clean"),
+    ).toBe(false);
+    expect(
+      gap9Ver.unclearItems.some((u) => u.verifiedQuote.toLowerCase() === "asap"),
+    ).toBe(true);
+  });
 });

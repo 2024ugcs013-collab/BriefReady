@@ -45,9 +45,9 @@ This document records the gaps and bugs identified during the pre-Step-3 full-sy
 
 ---
 
-# Pre-Step-4 Full-System Deep Dive — Newly Discovered Bugs & Gaps (Open)
+# Pre-Step-4 Full-System Deep Dive — Bugs & Gaps Log (Fixed)
 
-The following issues were found during a cross-stage deep dive across Steps 0–3 (`normalizeInput`, `piiScrubber`, `preScanner`, `playbooks`, `llm`, `quoteVerifier`, `compileWorkspace`, `fallbackAudit`) prior to building Step 4 (`/api/audit`).
+The following issues were found during a cross-stage deep dive across Steps 0–3 (`normalizeInput`, `piiScrubber`, `preScanner`, `playbooks`, `llm`, `quoteVerifier`, `compileWorkspace`, `fallbackAudit`) prior to building Step 4 (`/api/audit`), and have now been fixed.
 
 ---
 
@@ -58,45 +58,45 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   1. `preScanner` failed to recognize `don’t` and flagged `"booking"` as `hidden_complexity`.
   2. `retriever` failed to recognize `don’t` and misclassified the brief as `web_ecommerce` (`0.78`, `negatedSignals: []`) instead of `web_marketing`.
   3. `quoteVerifier` failed to match `"Client's copy"` against `"Client’s copy"` (`0` confirmed items).
-- **Planned Fix:**
-  - Accept both ASCII `'` and Unicode curly `’` (`['’]`) across contraction negation patterns in `preScanner.ts` and `retriever.ts`.
-  - Normalize typographic apostrophes/quotes (`’`/`‘` → `'`, `“`/`”` → `"`) inside `quoteVerifier.ts` normalization while preserving verbatim substring slicing from `submittedText`.
+- **Fix Applied:**
+  - Updated contraction negation regexes in `preScanner.ts`, `retriever.ts`, and `compileWorkspace.ts` to accept both ASCII `'` and Unicode curly `’` (`['’]`).
+  - Added `normalizeMatchChar` in `quoteVerifier.ts` folding `’`/`‘` → `'` and `“`/`”` → `"` during matching while preserving verbatim substring slicing from `submittedText`.
 
 ---
 
 ## Bug 6 (High): Orphan Draft Questions & Tab 2 Slot Leakage From Blocked Hallucinations
-- **Where:** `src/lib/verifier/compileWorkspace.ts` (`buildGapMergedQuestions`, `buildBriefSections`), `src/lib/verifier/quoteVerifier.ts`
+- **Where:** `src/lib/verifier/compileWorkspace.ts` (`buildGapMergedQuestions`, `collectMissingFlags`), `src/lib/verifier/quoteVerifier.ts`
 - **Observed Evidence:**
   1. When an LLM hallucinated item `fake_m` (`"Shiprocket sync"`) AND emitted `questions: [{ id: "q_fake", linked_item_ids: ["fake_m"], question: "Which Shiprocket plan do you use?" }]`, Stage 5 blocked `fake_m`, yet Stage 6 dropped `fake_m` from `linkedIds` and **still emitted `"Which Shiprocket plan do you use?"` into `clientQuestions`**.
   2. On `gc_03_negated_shop_marketing` (`"NOT a shop, no e-commerce, without checkout"`), blocked hallucination `downgraded_m2` (`"Stripe checkout flow"`) still generated an `auditCards` missing entry and leaked `{ label: "Stripe checkout flow", value: "To be confirmed" }` into Tab 2 `EditableBrief` (`briefSections`).
-- **Planned Fix:**
-  - In `buildGapMergedQuestions`, discard any `draftQuestion` whose `linked_item_ids` was non-empty if zero of its linked IDs survived Stage 5 verification (`linkedIds.length === 0`).
-  - Keep intercepted hallucinations strictly in `interceptedHallucinations` (for the transparency audit log) rather than injecting fabricated AI labels as `"To be confirmed"` slots inside Tab 2 `briefSections`.
+- **Fix Applied:**
+  - Discarded any `draftQuestion` in `buildGapMergedQuestions` whose `linked_item_ids` was non-empty if zero linked IDs survived Stage 5 verification.
+  - Filtered `downgraded_*` blocked hallucinations out of `collectMissingFlags` in `compileWorkspace.ts` so they remain strictly in `verification.missingItems` / `interceptedHallucinations` without injecting fabricated labels into Tab 1/Tab 2 slots.
 
 ---
 
 ## Bug 7 (Medium): `extractJsonObjectText` Fails on Prose-Wrapped Fenced JSON With Braces
-- **Where:** `src/lib/llm/schema.ts` (`extractJsonObjectText`)
+- **Where:** `src/lib/llm/schema.ts` (`extractJsonObjectText`, `extractBalancedJsonObject`)
 - **Observed Evidence:**
   On `'Here is JSON:\n```json\n{"items":[],"contradictions":[],"missing":[],"questions":[]}\n```\nNote: {ignore}'`, `parseRawAuditJson` failed (`stage: "json_parse"`) because `^```...```$` required fences to start/end the whole string, causing `indexOf("{")`..`lastIndexOf("}")` to include `Note: {ignore}`.
-- **Planned Fix:**
-  Match embedded fenced code blocks (`/```(?:json)?\s*([\s\S]*?)\s*```/i`) first (unanchored) and extract balanced JSON object boundaries before parsing.
+- **Fix Applied:**
+  Matched embedded fenced code blocks (`/```(?:json)?\s*([\s\S]*?)\s*```/i`, unanchored) first and replaced naive outer brace slicing with string/escape-aware `extractBalancedJsonObject`.
 
 ---
 
 ## Bug 8 (Medium): Stateless JSON Repair Retry Loses `<untrusted_client_request>` Context
 - **Where:** `src/lib/llm/geminiAuditor.ts` (`runGeminiAudit`), `src/lib/llm/prompt.ts` (`buildJsonRepairPrompt`)
 - **Root Cause:**
-  On Attempt 2 (repair retry), `geminiAuditor.ts` sends only `contents: repairPrompt` (`malformedOutput.slice(0, 6000)` + validation error), omitting the original `userPrompt`. If Attempt 1 returned non-JSON prose or truncated output, Attempt 2 has no access to `<untrusted_client_request>` to recover verbatim `source_quote`s.
-- **Planned Fix:**
-  Pass multi-turn `contents` (`userPrompt` → `firstResponseText` → `repairPrompt`) or embed the original `<untrusted_client_request>` block in the repair call.
+  On Attempt 2 (repair retry), `geminiAuditor.ts` sent only `contents: repairPrompt` (`malformedOutput.slice(0, 6000)` + validation error), omitting `<untrusted_client_request>`. If Attempt 1 returned non-JSON prose or truncated output, Attempt 2 lost the client wording needed to recover verbatim quotes.
+- **Fix Applied:**
+  Updated `buildJsonRepairPrompt` to accept `normalizedText` and embed sanitized `<untrusted_client_request>` context in Attempt 2, and updated `runGeminiAudit` to pass `params.normalizedText`.
 
 ---
 
 ## Gap 9 (Medium): Pass 2 Literal-Noun LLM Context Filter Overwritten by Stage 5 Merge
-- **Where:** `src/lib/verifier/quoteVerifier.ts` (lines 440–464), `src/lib/llm/schema.ts`, `src/lib/llm/prompt.ts`
+- **Where:** `src/types/briefready.ts`, `src/lib/verifier/quoteVerifier.ts`, `src/lib/llm/schema.ts`, `src/lib/llm/prompt.ts`
 - **Root Cause:**
-  `prompt.ts` instructs Gemini to ignore literal business nouns (e.g., `"clean"` in `"clean beauty"` or `"simple"` in `"simple syrup"`), matching the 2-Pass Hybrid Scanner spec. However, if Gemini intentionally omits a literal noun from `items[]`, Stage 5's `preScan.smells` recovery loop unconditionally re-injects every omitted smell back into `unclearItems` (`origin: "prescan_smell"`).
-- **Planned Fix:**
-  Support optional `dismissed_smell_ids?: string[]` in `RawAuditOutput` / `RawAuditOutputSchema` so Stage 4 can explicitly dismiss literal-noun regex false positives while Stage 5 still recovers genuinely missed smells. (Also ensure Round 3 `restoreWorkspacePii` offset remapping is implemented before wiring frontend PII scrub mode.)
+  `prompt.ts` instructs Gemini to ignore literal business nouns (e.g., `"clean"` in `"clean beauty"` or `"simple"` in `"simple syrup"`), yet if Gemini intentionally omitted a literal noun from `items[]`, Stage 5's `preScan.smells` recovery loop unconditionally re-injected every omitted smell back into `unclearItems`.
+- **Fix Applied:**
+  Added optional `dismissed_smell_ids?: string[]` to `RawAuditOutput`, `RawAuditOutputSchema`, and `buildAuditorSystemPrompt()`, and updated `quoteVerifier.ts` to honor explicit Stage 4 dismissals strictly for `vague_adjective` smells (preventing prompt injection from suppressing `elastic_deadline`, `open_ended_trap`, or `hidden_complexity` traps). *(Note: Round 3 `restoreWorkspacePii` offset remapping remains a planned frontend/Round 3 step when wiring the PII toggle.)*
 

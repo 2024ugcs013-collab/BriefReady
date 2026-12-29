@@ -49,6 +49,7 @@ export const RawAuditOutputSchema: z.ZodType<RawAuditOutput> = z.object({
   contradictions: z.array(LlmContradictionSchema),
   missing: z.array(LlmMissingFlagSchema),
   questions: z.array(LlmDraftQuestionSchema),
+  dismissed_smell_ids: z.array(nonEmptyTrimmedString).optional(),
 });
 
 const GEMINI_SUPPORTED_SCHEMA_KEYS = new Set([
@@ -124,21 +125,56 @@ export type RawAuditParseResult =
       error: string;
     };
 
+function extractBalancedJsonObject(text: string): string | null {
+  const start = text.indexOf("{");
+  if (start === -1) return null;
+
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === "\\") {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return text.slice(start, i + 1);
+      }
+    }
+  }
+
+  return null;
+}
+
 /**
- * Removes accidental markdown code fences (```json ... ```) and extracts
- * the top-level JSON object boundaries when wrapped in prose.
+ * Removes accidental markdown code fences (```json ... ```), including when
+ * wrapped in surrounding prose, and extracts the first balanced JSON object.
  */
 export function extractJsonObjectText(rawText: string): string {
   let cleaned = rawText.trim();
-  const fencedMatch = cleaned.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+  const fencedMatch = cleaned.match(/```(?:json)?\s*([\s\S]*?)\s*```/i);
   if (fencedMatch && fencedMatch[1] !== undefined) {
     cleaned = fencedMatch[1].trim();
   }
 
-  const firstBrace = cleaned.indexOf("{");
-  const lastBrace = cleaned.lastIndexOf("}");
-  if (firstBrace !== -1 && lastBrace > firstBrace) {
-    return cleaned.slice(firstBrace, lastBrace + 1);
+  const balanced = extractBalancedJsonObject(cleaned);
+  if (balanced !== null) {
+    return balanced;
   }
 
   return cleaned;
@@ -204,6 +240,13 @@ export function parseRawAuditJson(rawText: string): RawAuditParseResult {
       (m) => m.label.trim().length > 0 && m.question.trim().length > 0,
     ),
     questions: validated.data.questions.filter((q) => q.question.trim().length > 0),
+    ...(validated.data.dismissed_smell_ids
+      ? {
+          dismissed_smell_ids: validated.data.dismissed_smell_ids
+            .map((id) => id.trim())
+            .filter((id) => id.length > 0),
+        }
+      : {}),
   };
 
   return {

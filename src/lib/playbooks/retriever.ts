@@ -61,7 +61,7 @@ const PROXIMITY_SIGNAL_PATTERNS: Readonly<Record<string, string>> = {
 };
 
 const CLAUSE_NEGATION_CUE_RE =
-  /\b(?:no|not|without|never|neither|nor|exclude|excluding|skip|omit|avoid|don't|do\s+not|doesn't|does\s+not|won't|will\s+not|isn't|is\s+not|aren't|are\s+not)\b/i;
+  /\b(?:no|not|without|never|neither|nor|exclude|excluding|skip|omit|avoid|don['’]t|do\s+not|doesn['’]t|does\s+not|won['’]t|will\s+not|isn['’]t|is\s+not|aren['’]t|are\s+not)\b/i;
 
 const CLAUSE_CONTRAST_BREAK_RE = /\b(?:but|however|instead|just|only)\b/gi;
 

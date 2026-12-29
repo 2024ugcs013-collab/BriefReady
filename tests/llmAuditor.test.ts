@@ -62,6 +62,25 @@ describe("Stage 4A: LLM Schema & JSON Parser", () => {
       expect(parsed.data.items).toHaveLength(1);
       expect(parsed.data.questions).toHaveLength(1);
     }
+
+    const proseWithBraces = [
+      "Here is JSON:",
+      "```json",
+      JSON.stringify({
+        items: [],
+        contradictions: [],
+        missing: [],
+        questions: [],
+        dismissed_smell_ids: ["smell_1"],
+      }),
+      "```",
+      "Note: {ignore trailing braces}",
+    ].join("\n");
+    const parsedProse = parseRawAuditJson(proseWithBraces);
+    expect(parsedProse.ok).toBe(true);
+    if (parsedProse.ok) {
+      expect(parsedProse.data.dismissed_smell_ids).toEqual(["smell_1"]);
+    }
   });
 
   it("reports empty, json_parse, and zod_validation failure stages clearly", () => {
@@ -205,6 +224,7 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
   it("recovers via 1 automatic JSON repair retry when initial output fails Zod", async () => {
     let callCount = 0;
     let repairPromptSawError = false;
+    let repairPromptSawClientText = false;
 
     const client: GeminiGenerateClient = {
       async generateContent(params) {
@@ -219,6 +239,9 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
 
         const contentsText = String(params.contents);
         repairPromptSawError = contentsText.includes("Validation error:");
+        repairPromptSawClientText = contentsText.includes(
+          "<untrusted_client_request>\nBuild a modern website quickly.\n</untrusted_client_request>",
+        );
         return {
           text: JSON.stringify({
             items: [],
@@ -239,6 +262,7 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
 
     expect(callCount).toBe(2);
     expect(repairPromptSawError).toBe(true);
+    expect(repairPromptSawClientText).toBe(true);
     expect(outcome.ok).toBe(true);
     expect(outcome.retriedJsonRepair).toBe(true);
   });

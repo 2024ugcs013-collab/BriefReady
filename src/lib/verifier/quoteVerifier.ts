@@ -89,6 +89,12 @@ function findAllExactSpans(haystack: string, needle: string): TextSpan[] {
   return spans;
 }
 
+function normalizeMatchChar(ch: string): string {
+  if (ch === "’" || ch === "‘") return "'";
+  if (ch === "“" || ch === "”") return '"';
+  return ch.toLowerCase();
+}
+
 function buildNormalizedIndexMap(text: string): NormalizedIndexMap {
   const normChars: string[] = [];
   const startMap: number[] = [];
@@ -110,7 +116,7 @@ function buildNormalizedIndexMap(text: string): NormalizedIndexMap {
       continue;
     }
 
-    const lower = ch.toLowerCase();
+    const lower = normalizeMatchChar(ch);
     for (let j = 0; j < lower.length; j += 1) {
       normChars.push(lower[j] ?? "");
       startMap.push(i);
@@ -133,7 +139,12 @@ function buildNormalizedIndexMap(text: string): NormalizedIndexMap {
 }
 
 function normalizeQueryText(quote: string): string {
-  return quote.trim().replace(/\s+/g, " ").toLowerCase();
+  return quote
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[’‘]/g, "'")
+    .replace(/[“”]/g, '"')
+    .toLowerCase();
 }
 
 function findNormalizedSpans(
@@ -416,7 +427,9 @@ export function verifyAuditOutput(
     });
   }
 
-  // Guarantee 100% recall on deterministic Stage 2 anchors and smells even if LLM missed them.
+  // Guarantee 100% recall on deterministic Stage 2 anchors and smells even if LLM missed them,
+  // while respecting explicit Stage 4 literal-noun dismissals on vague adjectives.
+  const dismissedSmellIds = new Set(rawOutput.dismissed_smell_ids ?? []);
   if (preScan) {
     for (const anchor of preScan.anchors) {
       const exactSlice = submittedText.slice(anchor.span.start, anchor.span.end);
@@ -438,6 +451,12 @@ export function verifyAuditOutput(
     }
 
     for (const smell of preScan.smells) {
+      if (
+        smell.category === "vague_adjective" &&
+        dismissedSmellIds.has(smell.id)
+      ) {
+        continue;
+      }
       const exactSlice = submittedText.slice(smell.span.start, smell.span.end);
       if (exactSlice !== smell.quote) continue;
       if (hasOverlappingItem(unclearItems, smell.span)) continue;

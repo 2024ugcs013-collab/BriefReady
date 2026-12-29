@@ -260,7 +260,7 @@ function isDeliverableEligible(item: VerifiedItem): boolean {
 
 const EXPLICIT_PLATFORM_PROBES = new Set(["ecom_platform"]);
 const PLATFORM_NEGATION_RE =
-  /\b(?:no|not|without|skip|avoid)\s+(?:a\s+)?(?:shopify|woocommerce|magento|custom\s+store)\b/i;
+  /\b(?:no|not|without|skip|avoid|don['’]t\s+need|do\s+not\s+need)\s+(?:a\s+)?(?:shopify|woocommerce|magento|custom\s+store)\b/i;
 
 export function isProbeAddressed(
   probe: DomainProbe,
@@ -314,6 +314,9 @@ function collectMissingFlags(
   };
 
   for (const flag of verified.missingItems) {
+    // Intercepted AI hallucinations remain in verification.interceptedHallucinations;
+    // do not inject fabricated claims as Tab 1/Tab 2 requirements or questions.
+    if (flag.id.startsWith("downgraded_")) continue;
     addFlag(flag);
   }
 
@@ -417,10 +420,16 @@ function buildGapMergedQuestions(
     });
   }
 
+  const validAuditIdSet = new Set(auditCards.map((c) => c.id));
   for (const draft of verified.draftQuestions) {
-    const linkedIds = (draft.linked_item_ids ?? [])
+    const rawLinkedIds = draft.linked_item_ids ?? [];
+    const linkedIds = rawLinkedIds
       .map((rawId) => rawToAuditId.get(rawId) ?? rawId)
-      .filter((id) => auditCards.some((c) => c.id === id));
+      .filter((id) => validAuditIdSet.has(id));
+
+    if (rawLinkedIds.length > 0 && linkedIds.length === 0) {
+      continue;
+    }
 
     candidates.push({
       bucket: draft.bucket,

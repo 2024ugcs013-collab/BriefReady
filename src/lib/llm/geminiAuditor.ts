@@ -218,7 +218,11 @@ export async function runGeminiAudit(
   }
 
   // Perform at most 1 automatic JSON/Zod repair retry within remaining timeout budget.
-  const repairPrompt = buildJsonRepairPrompt(firstResponseText, firstParsed.error);
+  const repairPrompt = buildJsonRepairPrompt(
+    firstResponseText,
+    firstParsed.error,
+    params.normalizedText,
+  );
   let retryResponseText = "";
   try {
     retryResponseText = await generateWithTimeout(

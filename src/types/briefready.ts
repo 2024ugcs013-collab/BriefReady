@@ -263,6 +263,7 @@ export interface RawAuditOutput {
   contradictions: LlmContradiction[];
   missing: LlmMissingFlag[];
   questions: LlmDraftQuestion[];
+  dismissed_smell_ids?: string[];
 }
 
 export type VerifiedItemOrigin = "llm" | "prescan_anchor" | "prescan_smell";
