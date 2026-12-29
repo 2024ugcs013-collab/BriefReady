@@ -1,30 +1,53 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { executeAuditPipeline } from "@/lib/auditPipeline";
+import { normalizeInput } from "@/lib/normalizeInput";
 
-interface AuditBody {
-  rawText?: unknown;
-}
+export const dynamic = "force-dynamic";
 
-export async function POST(request: NextRequest) {
-  let body: AuditBody;
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, no-cache, must-revalidate",
+} as const;
 
+const AuditRequestSchema = z.object({
+  rawText: z.string(),
+  mode: z.enum(["auto", "offline_rules"]).optional(),
+  privacyScrubbed: z.boolean().optional(),
+  previousAuditText: z.string().optional(),
+});
+
+export async function POST(request: Request): Promise<NextResponse> {
+  let rawBody: unknown;
   try {
-    body = (await request.json()) as AuditBody;
+    rawBody = await request.json();
   } catch {
     return NextResponse.json(
-      { error: "The request body must be valid JSON." },
-      { status: 400 },
+      { error: "Invalid JSON request body." },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  if (typeof body.rawText !== "string" || body.rawText.trim().length === 0) {
+  const parsed = AuditRequestSchema.safeParse(rawBody);
+  if (!parsed.success) {
     return NextResponse.json(
-      { error: "rawText is required." },
-      { status: 400 },
+      {
+        error: "Invalid request payload. Expected `{ rawText: string, mode?: 'auto' | 'offline_rules' }`.",
+      },
+      { status: 400, headers: NO_STORE_HEADERS },
     );
   }
 
-  return NextResponse.json(
-    { error: "Audit processing is not configured." },
-    { status: 501 },
-  );
+  const normalizedPreview = normalizeInput(parsed.data.rawText);
+  if (normalizedPreview.normalizedLength === 0) {
+    return NextResponse.json(
+      { error: "Client request text cannot be empty." },
+      { status: 400, headers: NO_STORE_HEADERS },
+    );
+  }
+
+  const result = await executeAuditPipeline(parsed.data);
+  return NextResponse.json(result, {
+    status: 200,
+    headers: NO_STORE_HEADERS,
+  });
 }
