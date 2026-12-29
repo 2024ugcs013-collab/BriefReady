@@ -1,0 +1,1064 @@
+{
+  "normalizedInput": {
+    "rawText": "Hi! Need an online store for BloomBakes asap!!\nAround 40 products initially, must have UPI payment, premium look, maybe shipping and tax rules later.\nBudget Rs. 25,000. Share details on orders@bloombakes.in or +91 98765 43210, current page https://bloombakes.in",
+    "normalizedText": "Hi! Need an online store for BloomBakes asap!!\nAround 40 products initially, must have UPI payment, premium look, maybe shipping and tax rules later.\nBudget Rs. 25,000. Share details on orders@bloombakes.in or +91 98765 43210, current page https://bloombakes.in",
+    "originalLength": 261,
+    "normalizedLength": 261,
+    "wasTruncated": false
+  },
+  "preScan": {
+    "anchors": [
+      {
+        "id": "anchor_1",
+        "category": "count",
+        "bucketHint": "deliverables_pages",
+        "quote": "40 products",
+        "span": {
+          "start": 54,
+          "end": 65
+        },
+        "label": "Deliverable count: 40 products"
+      },
+      {
+        "id": "anchor_2",
+        "category": "budget",
+        "bucketHint": "constraints",
+        "quote": "Rs. 25,000",
+        "span": {
+          "start": 157,
+          "end": 167
+        },
+        "label": "Explicit budget: Rs. 25,000"
+      }
+    ],
+    "smells": [
+      {
+        "id": "smell_1",
+        "category": "elastic_deadline",
+        "bucketHint": "dates_timeline",
+        "quote": "asap",
+        "span": {
+          "start": 40,
+          "end": 44
+        },
+        "reason": "Elastic timeline wording (\"asap\") with no concrete launch date or duration.",
+        "suggestedQuestion": "What exact target launch date or fixed timeline (in days/weeks) are you aiming for?"
+      },
+      {
+        "id": "smell_2",
+        "category": "hidden_complexity",
+        "bucketHint": "features",
+        "quote": "UPI",
+        "span": {
+          "start": 87,
+          "end": 90
+        },
+        "reason": "Hidden-complexity feature (\"UPI\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"UPI\"?"
+      },
+      {
+        "id": "smell_3",
+        "category": "hidden_complexity",
+        "bucketHint": "features",
+        "quote": "payment",
+        "span": {
+          "start": 91,
+          "end": 98
+        },
+        "reason": "Hidden-complexity feature (\"payment\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"payment\"?"
+      },
+      {
+        "id": "smell_4",
+        "category": "vague_adjective",
+        "bucketHint": "deliverables_pages",
+        "quote": "premium",
+        "span": {
+          "start": 100,
+          "end": 107
+        },
+        "reason": "Subjective visual term (\"premium\") lacks concrete design references or page/layout criteria.",
+        "suggestedQuestion": "Could you share 2–3 reference sites or define what \"premium\" looks like for your brand?"
+      },
+      {
+        "id": "smell_5",
+        "category": "open_ended_trap",
+        "bucketHint": "deliverables_pages",
+        "quote": "maybe",
+        "span": {
+          "start": 114,
+          "end": 119
+        },
+        "reason": "Open-ended phrase (\"maybe\") leaves deliverable counts or scope boundaries undefined.",
+        "suggestedQuestion": "Instead of \"maybe\", can you share the exact list or count you need?"
+      },
+      {
+        "id": "smell_6",
+        "category": "hidden_complexity",
+        "bucketHint": "features",
+        "quote": "shipping",
+        "span": {
+          "start": 120,
+          "end": 128
+        },
+        "reason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"shipping\"?"
+      },
+      {
+        "id": "smell_7",
+        "category": "hidden_complexity",
+        "bucketHint": "features",
+        "quote": "tax",
+        "span": {
+          "start": 133,
+          "end": 136
+        },
+        "reason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"tax\"?"
+      }
+    ],
+    "stats": {
+      "anchorCount": 2,
+      "smellCount": 7
+    }
+  },
+  "playbook": {
+    "universalPillars": [
+      {
+        "id": "pillar_deliverables_pages",
+        "key": "deliverables_pages",
+        "label": "Deliverables & Pages",
+        "priority": "P0",
+        "defaultQuestion": "Which exact pages, screens, or deliverables (and file formats, if any) are included in scope?"
+      },
+      {
+        "id": "pillar_features",
+        "key": "features",
+        "label": "Features & User Actions",
+        "priority": "P0",
+        "defaultQuestion": "What specific user actions or interactive features (e.g., forms, auth, payments, booking) must work at launch?"
+      },
+      {
+        "id": "pillar_responsibilities_content",
+        "key": "responsibilities_content",
+        "label": "Content & Asset Ownership",
+        "priority": "P0",
+        "defaultQuestion": "Who is providing the copy, images, logos, domain, and hosting accounts?"
+      },
+      {
+        "id": "pillar_dates_timeline",
+        "key": "dates_timeline",
+        "label": "Target Deadline & Milestones",
+        "priority": "P0",
+        "defaultQuestion": "What is the exact target launch date or fixed timeline (in days or weeks)?"
+      },
+      {
+        "id": "pillar_definition_of_done",
+        "key": "definition_of_done",
+        "label": "Definition of Done & Revisions",
+        "priority": "P1",
+        "defaultQuestion": "What acceptance criteria, testing sign-off, and revision round limit define completion?"
+      }
+    ],
+    "selectedDomain": "web_ecommerce",
+    "domainConfidence": 1,
+    "tier2Activated": true,
+    "domainProbes": [
+      {
+        "id": "ecom_catalog_photos",
+        "domain": "web_ecommerce",
+        "bucket": "responsibilities_content",
+        "label": "Product Count & Photo Ownership",
+        "priority": "P0",
+        "question": "How many products/SKUs and variants will launch initially, and will you supply all product photos, prices, and descriptions?",
+        "checkKeywords": [
+          "product photos",
+          "photos",
+          "images",
+          "descriptions",
+          "catalog supplied",
+          "csv"
+        ]
+      },
+      {
+        "id": "ecom_payments",
+        "domain": "web_ecommerce",
+        "bucket": "features",
+        "label": "Payment Gateways & Checkout",
+        "priority": "P0",
+        "question": "Which exact payment gateways/methods must be integrated (e.g., Razorpay/Stripe for UPI/cards, COD, refunds) and who owns the merchant account?",
+        "checkKeywords": [
+          "razorpay",
+          "stripe",
+          "paypal",
+          "cashfree",
+          "merchant account",
+          "cod",
+          "refund"
+        ]
+      },
+      {
+        "id": "ecom_shipping_tax",
+        "domain": "web_ecommerce",
+        "bucket": "constraints",
+        "label": "Shipping & Tax Rules",
+        "priority": "P0",
+        "question": "What shipping rules (flat rate, weight/pin-code slabs, courier partner like Shiprocket) and tax/GST invoice rules apply?",
+        "checkKeywords": [
+          "shipping",
+          "delivery",
+          "shiprocket",
+          "delhivery",
+          "tax",
+          "gst",
+          "invoice"
+        ]
+      },
+      {
+        "id": "ecom_platform",
+        "domain": "web_ecommerce",
+        "bucket": "constraints",
+        "label": "Store Platform & Order Admin",
+        "priority": "P1",
+        "question": "Do you prefer a platform like Shopify/WooCommerce or a custom store, and what order-tracking or admin notifications are needed?",
+        "checkKeywords": [
+          "shopify",
+          "woocommerce",
+          "custom store",
+          "order tracking",
+          "admin"
+        ]
+      }
+    ],
+    "candidateScores": [
+      {
+        "domain": "web_ecommerce",
+        "confidence": 1,
+        "matchedSignals": [
+          "online store",
+          "products",
+          "upi",
+          "shipping",
+          "orders",
+          "tax"
+        ],
+        "negatedSignals": [],
+        "retrievalMethod": "lexical"
+      },
+      {
+        "domain": "web_marketing",
+        "confidence": 0,
+        "matchedSignals": [],
+        "negatedSignals": [],
+        "retrievalMethod": "lexical"
+      },
+      {
+        "domain": "web_saas_app",
+        "confidence": 0,
+        "matchedSignals": [],
+        "negatedSignals": [],
+        "retrievalMethod": "lexical"
+      },
+      {
+        "domain": "design_branding",
+        "confidence": 0,
+        "matchedSignals": [],
+        "negatedSignals": [],
+        "retrievalMethod": "lexical"
+      }
+    ],
+    "retrievalLatencyMs": 0.34
+  },
+  "verification": {
+    "confirmedItems": [
+      {
+        "id": "llm_1",
+        "bucket": "deliverables_pages",
+        "status": "confirmed",
+        "summary": "Online store with 40 products initially",
+        "source_quote": "online store for BloomBakes",
+        "is_deliverable": true,
+        "verifiedQuote": "online store for BloomBakes",
+        "span": {
+          "start": 12,
+          "end": 39
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "llm"
+      },
+      {
+        "id": "llm_2",
+        "bucket": "deliverables_pages",
+        "status": "confirmed",
+        "summary": "Initial catalog of 40 products",
+        "source_quote": "40 products",
+        "is_deliverable": true,
+        "verifiedQuote": "40 products",
+        "span": {
+          "start": 54,
+          "end": 65
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "llm"
+      },
+      {
+        "id": "llm_3",
+        "bucket": "constraints",
+        "status": "confirmed",
+        "summary": "Budget Rs. 25,000",
+        "source_quote": "Rs. 25,000",
+        "is_deliverable": false,
+        "verifiedQuote": "Rs. 25,000",
+        "span": {
+          "start": 157,
+          "end": 167
+        },
+        "verificationStatus": "verified_normalized",
+        "origin": "llm"
+      }
+    ],
+    "unclearItems": [
+      {
+        "id": "llm_5",
+        "bucket": "features",
+        "status": "unclear",
+        "summary": "UPI payment integration (gateway & merchant account unspecified)",
+        "source_quote": "UPI payment",
+        "risk_reason": "Gateway provider (Razorpay/Stripe), refunds, and merchant account ownership are not specified.",
+        "verifiedQuote": "UPI payment",
+        "span": {
+          "start": 87,
+          "end": 98
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "llm"
+      },
+      {
+        "id": "llm_6",
+        "bucket": "dates_timeline",
+        "status": "unclear",
+        "summary": "Elastic ASAP timeline",
+        "source_quote": "asap",
+        "risk_reason": "No concrete launch date or fixed number of weeks specified.",
+        "verifiedQuote": "asap",
+        "span": {
+          "start": 40,
+          "end": 44
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "llm"
+      },
+      {
+        "id": "verified_smell_4",
+        "bucket": "deliverables_pages",
+        "status": "unclear",
+        "summary": "Clarify \"premium\"",
+        "source_quote": "premium",
+        "verifiedQuote": "premium",
+        "span": {
+          "start": 100,
+          "end": 107
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "prescan_smell",
+        "risk_reason": "Subjective visual term (\"premium\") lacks concrete design references or page/layout criteria."
+      },
+      {
+        "id": "verified_smell_5",
+        "bucket": "deliverables_pages",
+        "status": "unclear",
+        "summary": "Clarify \"maybe\"",
+        "source_quote": "maybe",
+        "verifiedQuote": "maybe",
+        "span": {
+          "start": 114,
+          "end": 119
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "prescan_smell",
+        "risk_reason": "Open-ended phrase (\"maybe\") leaves deliverable counts or scope boundaries undefined."
+      },
+      {
+        "id": "verified_smell_6",
+        "bucket": "features",
+        "status": "unclear",
+        "summary": "Clarify \"shipping\"",
+        "source_quote": "shipping",
+        "verifiedQuote": "shipping",
+        "span": {
+          "start": 120,
+          "end": 128
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "prescan_smell",
+        "risk_reason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping."
+      },
+      {
+        "id": "verified_smell_7",
+        "bucket": "features",
+        "status": "unclear",
+        "summary": "Clarify \"tax\"",
+        "source_quote": "tax",
+        "verifiedQuote": "tax",
+        "span": {
+          "start": 133,
+          "end": 136
+        },
+        "verificationStatus": "verified_exact",
+        "origin": "prescan_smell",
+        "risk_reason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping."
+      }
+    ],
+    "contradictions": [],
+    "missingItems": [
+      {
+        "id": "downgraded_llm_4",
+        "bucket": "features",
+        "label": "Shiprocket courier integration",
+        "reason": "Blocked ungrounded AI claim — verify directly with the client before confirming.",
+        "priority": "P0",
+        "question": ""
+      }
+    ],
+    "draftQuestions": [],
+    "interceptedHallucinations": [
+      {
+        "itemId": "llm_4",
+        "attemptedStatus": "confirmed",
+        "bucket": "features",
+        "summary": "Shiprocket courier integration",
+        "attemptedQuote": "Shiprocket courier integration",
+        "action": "downgraded_to_missing",
+        "reason": "Claimed source_quote was not found verbatim or normalized in the submitted client text."
+      }
+    ],
+    "stats": {
+      "totalClaimedConfirmed": 4,
+      "verifiedExactCount": 4,
+      "verifiedNormalizedCount": 1,
+      "blockedHallucinationsCount": 1
+    }
+  },
+  "workspace": {
+    "submittedText": "Hi! Need an online store for BloomBakes asap!!\nAround 40 products initially, must have UPI payment, premium look, maybe shipping and tax rules later.\nBudget Rs. 25,000. Share details on orders@bloombakes.in or +91 98765 43210, current page https://bloombakes.in",
+    "highlights": [
+      {
+        "id": "hl_1",
+        "start": 12,
+        "end": 39,
+        "kind": "confirmed",
+        "quote": "online store for BloomBakes",
+        "linkedAuditIds": [
+          "audit_confirmed_1"
+        ]
+      },
+      {
+        "id": "hl_2",
+        "start": 40,
+        "end": 44,
+        "kind": "unclear",
+        "quote": "asap",
+        "linkedAuditIds": [
+          "audit_unclear_5"
+        ]
+      },
+      {
+        "id": "hl_3",
+        "start": 54,
+        "end": 65,
+        "kind": "confirmed",
+        "quote": "40 products",
+        "linkedAuditIds": [
+          "audit_confirmed_2"
+        ]
+      },
+      {
+        "id": "hl_4",
+        "start": 87,
+        "end": 98,
+        "kind": "unclear",
+        "quote": "UPI payment",
+        "linkedAuditIds": [
+          "audit_unclear_4"
+        ]
+      },
+      {
+        "id": "hl_5",
+        "start": 100,
+        "end": 107,
+        "kind": "unclear",
+        "quote": "premium",
+        "linkedAuditIds": [
+          "audit_unclear_6"
+        ]
+      },
+      {
+        "id": "hl_6",
+        "start": 114,
+        "end": 119,
+        "kind": "unclear",
+        "quote": "maybe",
+        "linkedAuditIds": [
+          "audit_unclear_7"
+        ]
+      },
+      {
+        "id": "hl_7",
+        "start": 120,
+        "end": 128,
+        "kind": "unclear",
+        "quote": "shipping",
+        "linkedAuditIds": [
+          "audit_unclear_8"
+        ]
+      },
+      {
+        "id": "hl_8",
+        "start": 133,
+        "end": 136,
+        "kind": "unclear",
+        "quote": "tax",
+        "linkedAuditIds": [
+          "audit_unclear_9"
+        ]
+      },
+      {
+        "id": "hl_9",
+        "start": 157,
+        "end": 167,
+        "kind": "confirmed",
+        "quote": "Rs. 25,000",
+        "linkedAuditIds": [
+          "audit_confirmed_3"
+        ]
+      }
+    ],
+    "auditCards": [
+      {
+        "id": "audit_confirmed_1",
+        "status": "confirmed",
+        "provenance": "confirmed_quote",
+        "bucket": "deliverables_pages",
+        "title": "Online store with 40 products initially",
+        "quote": "online store for BloomBakes",
+        "span": {
+          "start": 12,
+          "end": 39
+        },
+        "verificationStatus": "verified_exact",
+        "isDeliverable": true
+      },
+      {
+        "id": "audit_confirmed_2",
+        "status": "confirmed",
+        "provenance": "confirmed_quote",
+        "bucket": "deliverables_pages",
+        "title": "Initial catalog of 40 products",
+        "quote": "40 products",
+        "span": {
+          "start": 54,
+          "end": 65
+        },
+        "verificationStatus": "verified_exact",
+        "isDeliverable": true
+      },
+      {
+        "id": "audit_confirmed_3",
+        "status": "confirmed",
+        "provenance": "confirmed_quote",
+        "bucket": "constraints",
+        "title": "Budget Rs. 25,000",
+        "quote": "Rs. 25,000",
+        "span": {
+          "start": 157,
+          "end": 167
+        },
+        "verificationStatus": "verified_normalized",
+        "isDeliverable": false
+      },
+      {
+        "id": "audit_unclear_4",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "features",
+        "title": "UPI payment integration (gateway & merchant account unspecified)",
+        "quote": "UPI payment",
+        "span": {
+          "start": 87,
+          "end": 98
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "Gateway provider (Razorpay/Stripe), refunds, and merchant account ownership are not specified.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_2"
+      },
+      {
+        "id": "audit_unclear_5",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "dates_timeline",
+        "title": "Elastic ASAP timeline",
+        "quote": "asap",
+        "span": {
+          "start": 40,
+          "end": 44
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "No concrete launch date or fixed number of weeks specified.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_3"
+      },
+      {
+        "id": "audit_unclear_6",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "deliverables_pages",
+        "title": "Clarify \"premium\"",
+        "quote": "premium",
+        "span": {
+          "start": 100,
+          "end": 107
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "Subjective visual term (\"premium\") lacks concrete design references or page/layout criteria.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_1"
+      },
+      {
+        "id": "audit_unclear_7",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "deliverables_pages",
+        "title": "Clarify \"maybe\"",
+        "quote": "maybe",
+        "span": {
+          "start": 114,
+          "end": 119
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "Open-ended phrase (\"maybe\") leaves deliverable counts or scope boundaries undefined.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_1"
+      },
+      {
+        "id": "audit_unclear_8",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "features",
+        "title": "Clarify \"shipping\"",
+        "quote": "shipping",
+        "span": {
+          "start": 120,
+          "end": 128
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_2"
+      },
+      {
+        "id": "audit_unclear_9",
+        "status": "unclear",
+        "provenance": "to_be_confirmed",
+        "bucket": "features",
+        "title": "Clarify \"tax\"",
+        "quote": "tax",
+        "span": {
+          "start": 133,
+          "end": 136
+        },
+        "verificationStatus": "verified_exact",
+        "riskReason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_2"
+      },
+      {
+        "id": "audit_missing_10",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "responsibilities_content",
+        "title": "Product Count & Photo Ownership",
+        "riskReason": "Domain playbook (web_ecommerce) requires confirmation for product count & photo ownership.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_4"
+      },
+      {
+        "id": "audit_missing_11",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "features",
+        "title": "Payment Gateways & Checkout",
+        "riskReason": "Domain playbook (web_ecommerce) requires confirmation for payment gateways & checkout.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_2"
+      },
+      {
+        "id": "audit_missing_12",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "constraints",
+        "title": "Shipping & Tax Rules",
+        "riskReason": "Domain playbook (web_ecommerce) requires confirmation for shipping & tax rules.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_5"
+      },
+      {
+        "id": "audit_missing_13",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "constraints",
+        "title": "Store Platform & Order Admin",
+        "riskReason": "Domain playbook (web_ecommerce) requires confirmation for store platform & order admin.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_6"
+      },
+      {
+        "id": "audit_missing_14",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "deliverables_pages",
+        "title": "Deliverables & Pages",
+        "riskReason": "No confirmed deliverables & pages details found in client request.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_1"
+      },
+      {
+        "id": "audit_missing_15",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "dates_timeline",
+        "title": "Target Deadline & Milestones",
+        "riskReason": "No confirmed target deadline & milestones details found in client request.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_3"
+      },
+      {
+        "id": "audit_missing_16",
+        "status": "missing",
+        "provenance": "to_be_confirmed",
+        "bucket": "definition_of_done",
+        "title": "Definition of Done & Revisions",
+        "riskReason": "No confirmed definition of done & revisions details found in client request.",
+        "isDeliverable": false,
+        "linkedQuestionId": "q_7"
+      }
+    ],
+    "briefSections": [
+      {
+        "bucket": "deliverables_pages",
+        "label": "Deliverables & Pages",
+        "description": "Explicit outputs, page counts, specific pages/screens, file formats.",
+        "slots": [
+          {
+            "id": "slot_audit_confirmed_1",
+            "bucket": "deliverables_pages",
+            "label": "Online store with 40 products initially",
+            "value": "Online store with 40 products initially",
+            "provenance": "confirmed_quote",
+            "sourceQuote": "online store for BloomBakes",
+            "span": {
+              "start": 12,
+              "end": 39
+            },
+            "linkedAuditId": "audit_confirmed_1",
+            "isDeliverable": true
+          },
+          {
+            "id": "slot_audit_confirmed_2",
+            "bucket": "deliverables_pages",
+            "label": "Initial catalog of 40 products",
+            "value": "Initial catalog of 40 products",
+            "provenance": "confirmed_quote",
+            "sourceQuote": "40 products",
+            "span": {
+              "start": 54,
+              "end": 65
+            },
+            "linkedAuditId": "audit_confirmed_2",
+            "isDeliverable": true
+          },
+          {
+            "id": "slot_audit_unclear_6",
+            "bucket": "deliverables_pages",
+            "label": "Clarify \"premium\"",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "premium",
+            "span": {
+              "start": 100,
+              "end": 107
+            },
+            "linkedAuditId": "audit_unclear_6",
+            "linkedQuestionId": "q_1",
+            "isDeliverable": false
+          }
+        ]
+      },
+      {
+        "bucket": "features",
+        "label": "Features & Functionality",
+        "description": "Explicit user actions, workflows, forms, booking, auth, payments.",
+        "slots": [
+          {
+            "id": "slot_audit_unclear_4",
+            "bucket": "features",
+            "label": "UPI payment integration (gateway & merchant account unspecified)",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "UPI payment",
+            "span": {
+              "start": 87,
+              "end": 98
+            },
+            "linkedAuditId": "audit_unclear_4",
+            "linkedQuestionId": "q_2",
+            "isDeliverable": false
+          }
+        ]
+      },
+      {
+        "bucket": "constraints",
+        "label": "Constraints & Tech Rules",
+        "description": "Budget, tech stack, platform, device/browser rules, explicit exclusions.",
+        "slots": [
+          {
+            "id": "slot_audit_confirmed_3",
+            "bucket": "constraints",
+            "label": "Budget Rs. 25,000",
+            "value": "Budget Rs. 25,000",
+            "provenance": "confirmed_quote",
+            "sourceQuote": "Rs. 25,000",
+            "span": {
+              "start": 157,
+              "end": 167
+            },
+            "linkedAuditId": "audit_confirmed_3",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_missing_12",
+            "bucket": "constraints",
+            "label": "Shipping & Tax Rules",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_12",
+            "linkedQuestionId": "q_5",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_missing_13",
+            "bucket": "constraints",
+            "label": "Store Platform & Order Admin",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_13",
+            "linkedQuestionId": "q_6",
+            "isDeliverable": false
+          }
+        ]
+      },
+      {
+        "bucket": "dates_timeline",
+        "label": "Dates & Timeline",
+        "description": "Target launch dates, milestones, explicit durations.",
+        "slots": [
+          {
+            "id": "slot_audit_unclear_5",
+            "bucket": "dates_timeline",
+            "label": "Elastic ASAP timeline",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "asap",
+            "span": {
+              "start": 40,
+              "end": 44
+            },
+            "linkedAuditId": "audit_unclear_5",
+            "linkedQuestionId": "q_3",
+            "isDeliverable": false
+          }
+        ]
+      },
+      {
+        "bucket": "responsibilities_content",
+        "label": "Content & Responsibilities",
+        "description": "Who provides copy, photos, logos, domain, hosting, and accounts.",
+        "slots": [
+          {
+            "id": "slot_audit_missing_10",
+            "bucket": "responsibilities_content",
+            "label": "Product Count & Photo Ownership",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_10",
+            "linkedQuestionId": "q_4",
+            "isDeliverable": false
+          }
+        ]
+      },
+      {
+        "bucket": "definition_of_done",
+        "label": "Definition of Done",
+        "description": "Acceptance criteria, revision limits, testing/launch handover expectations.",
+        "slots": [
+          {
+            "id": "slot_audit_missing_16",
+            "bucket": "definition_of_done",
+            "label": "Definition of Done & Revisions",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_16",
+            "linkedQuestionId": "q_7",
+            "isDeliverable": false
+          }
+        ]
+      }
+    ],
+    "deliverablesChecklist": [
+      {
+        "id": "chk_audit_confirmed_1",
+        "bucket": "deliverables_pages",
+        "text": "Online store with 40 products initially",
+        "checked": false,
+        "provenance": "confirmed_quote",
+        "sourceQuote": "online store for BloomBakes",
+        "span": {
+          "start": 12,
+          "end": 39
+        },
+        "linkedAuditId": "audit_confirmed_1"
+      },
+      {
+        "id": "chk_audit_confirmed_2",
+        "bucket": "deliverables_pages",
+        "text": "Initial catalog of 40 products",
+        "checked": false,
+        "provenance": "confirmed_quote",
+        "sourceQuote": "40 products",
+        "span": {
+          "start": 54,
+          "end": 65
+        },
+        "linkedAuditId": "audit_confirmed_2"
+      }
+    ],
+    "clientQuestions": [
+      {
+        "id": "q_1",
+        "bucket": "deliverables_pages",
+        "priority": "P0",
+        "question": "Which exact pages, screens, or deliverables (and file formats, if any) are included in scope?",
+        "rationale": "No confirmed deliverables & pages details found in client request.",
+        "linkedAuditIds": [
+          "audit_missing_14",
+          "audit_unclear_6",
+          "audit_unclear_7"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "q_2",
+        "bucket": "features",
+        "priority": "P0",
+        "question": "Which exact payment gateways/methods must be integrated (e.g., Razorpay/Stripe for UPI/cards, COD, refunds) and who owns the merchant account?",
+        "rationale": "Domain playbook (web_ecommerce) requires confirmation for payment gateways & checkout.",
+        "linkedAuditIds": [
+          "audit_missing_11",
+          "audit_unclear_4",
+          "audit_unclear_8",
+          "audit_unclear_9"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "q_3",
+        "bucket": "dates_timeline",
+        "priority": "P0",
+        "question": "What is the exact target launch date or fixed timeline (in days or weeks)?",
+        "rationale": "No confirmed target deadline & milestones details found in client request.",
+        "linkedAuditIds": [
+          "audit_missing_15",
+          "audit_unclear_5"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "q_4",
+        "bucket": "responsibilities_content",
+        "priority": "P0",
+        "question": "How many products/SKUs and variants will launch initially, and will you supply all product photos, prices, and descriptions?",
+        "rationale": "Domain playbook (web_ecommerce) requires confirmation for product count & photo ownership.",
+        "linkedAuditIds": [
+          "audit_missing_10"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "q_5",
+        "bucket": "constraints",
+        "priority": "P0",
+        "question": "What shipping rules (flat rate, weight/pin-code slabs, courier partner like Shiprocket) and tax/GST invoice rules apply?",
+        "rationale": "Domain playbook (web_ecommerce) requires confirmation for shipping & tax rules.",
+        "linkedAuditIds": [
+          "audit_missing_12"
+        ],
+        "resolved": false
+      },
+      {
+        "id": "q_6",
+        "bucket": "constraints",
+        "priority": "P1",
+        "question": "Do you prefer a platform like Shopify/WooCommerce or a custom store, and what order-tracking or admin notifications are needed?",
+        "rationale": "Domain playbook (web_ecommerce) requires confirmation for store platform & order admin.",
+        "linkedAuditIds": [
+          "audit_missing_13"
+        ],
+        "resolved": false
+      }
+    ],
+    "overflowQuestions": [
+      {
+        "id": "q_7",
+        "bucket": "definition_of_done",
+        "priority": "P1",
+        "question": "What acceptance criteria, testing sign-off, and revision round limit define completion?",
+        "rationale": "No confirmed definition of done & revisions details found in client request.",
+        "linkedAuditIds": [
+          "audit_missing_16"
+        ],
+        "resolved": false
+      }
+    ],
+    "readiness": {
+      "score": 27,
+      "p0Blockers": 5,
+      "p1Questions": 2,
+      "confirmedCount": 3,
+      "unclearCount": 6,
+      "missingCount": 7,
+      "totalSlots": 10,
+      "resolvedSlots": 3
+    }
+  },
+  "transparency": {
+    "executionMode": "gemini",
+    "model": "gemini-2.5-flash",
+    "latencyMs": 33,
+    "retriedJsonRepair": false,
+    "hallucinationsBlocked": 1,
+    "interceptedHallucinations": [
+      {
+        "itemId": "llm_4",
+        "attemptedStatus": "confirmed",
+        "bucket": "features",
+        "summary": "Shiprocket courier integration",
+        "attemptedQuote": "Shiprocket courier integration",
+        "action": "downgraded_to_missing",
+        "reason": "Claimed source_quote was not found verbatim or normalized in the submitted client text."
+      }
+    ],
+    "warnings": [
+      "Quote Verifier intercepted 1 ungrounded AI claim(s) not found in the client request."
+    ]
+  }
+}
