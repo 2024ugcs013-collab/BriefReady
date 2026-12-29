@@ -1,8 +1,26 @@
-import type {
-  HighlightKind,
-  HighlightSpan,
-  TextSpan,
-  VerifiedAuditResult,
+import {
+  BUCKET_KEYS,
+  BUCKET_META,
+  DEFAULT_UNRESOLVED_LABEL,
+  MAX_PRIMARY_QUESTIONS,
+  type BriefSection,
+  type BriefSlot,
+  type BucketKey,
+  type ChecklistItem,
+  type ClientQuestion,
+  type CompiledWorkspace,
+  type DomainProbe,
+  type HighlightKind,
+  type HighlightSpan,
+  type LlmMissingFlag,
+  type PlaybookRetrievalResult,
+  type QuestionPriority,
+  type ReadinessSummary,
+  type ScopeAuditCard,
+  type TextSpan,
+  type UniversalPillar,
+  type VerifiedAuditResult,
+  type VerifiedItem,
 } from "@/types/briefready";
 
 export interface HighlightInputInterval {
@@ -161,4 +179,655 @@ export function buildHighlightSpansFromVerification(
   }
 
   return mergeHighlightIntervals(submittedText, intervals);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Stage 6B: Deterministic Workspace Compiler                                 */
+/* -------------------------------------------------------------------------- */
+
+const BUCKET_ORDER: Readonly<Record<BucketKey, number>> = {
+  deliverables_pages: 0,
+  features: 1,
+  dates_timeline: 2,
+  responsibilities_content: 3,
+  constraints: 4,
+  definition_of_done: 5,
+};
+
+const STOP_WORDS = new Set([
+  "the",
+  "a",
+  "an",
+  "and",
+  "or",
+  "of",
+  "to",
+  "for",
+  "in",
+  "on",
+  "with",
+  "is",
+  "are",
+  "what",
+  "which",
+  "who",
+  "will",
+  "you",
+  "your",
+  "this",
+  "that",
+  "be",
+  "any",
+  "if",
+  "can",
+  "do",
+  "need",
+  "needed",
+  "exact",
+]);
+
+function tokenizeMeaningfulWords(text: string): Set<string> {
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word.length > 1 && !STOP_WORDS.has(word));
+  return new Set(tokens);
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  let intersection = 0;
+  for (const token of a) {
+    if (b.has(token)) intersection += 1;
+  }
+  const union = a.size + b.size - intersection;
+  return union === 0 ? 0 : intersection / union;
+}
+
+function isValidConfirmedSlice(submittedText: string, item: VerifiedItem): boolean {
+  if (item.span.start < 0 || item.span.end > submittedText.length) return false;
+  if (item.span.start >= item.span.end) return false;
+  return submittedText.slice(item.span.start, item.span.end) === item.verifiedQuote;
+}
+
+function isDeliverableEligible(item: VerifiedItem): boolean {
+  if (item.is_deliverable === true) return true;
+  if (item.is_deliverable === false) return false;
+  return item.bucket === "deliverables_pages" || item.bucket === "features";
+}
+
+function isProbeAlreadyCovered(
+  probe: DomainProbe,
+  confirmedItems: readonly VerifiedItem[],
+): boolean {
+  const corpus = confirmedItems
+    .map((item) => `${item.summary} ${item.verifiedQuote}`.toLowerCase())
+    .join(" ");
+  return probe.checkKeywords.some((kw) => corpus.includes(kw.toLowerCase()));
+}
+
+function collectMissingFlags(
+  verified: VerifiedAuditResult,
+  confirmedItems: readonly VerifiedItem[],
+  playbook: PlaybookRetrievalResult,
+): LlmMissingFlag[] {
+  const flags: LlmMissingFlag[] = [];
+  const coveredBuckets = new Set<BucketKey>(confirmedItems.map((item) => item.bucket));
+  const seenKeys = new Set<string>();
+  const coveredPillarOrProbeIds = new Set<string>();
+
+  const addFlag = (flag: LlmMissingFlag): void => {
+    const key = `${flag.bucket}::${flag.label.trim().toLowerCase()}`;
+    if (seenKeys.has(key)) return;
+    seenKeys.add(key);
+    if (flag.pillar_or_probe_id) {
+      coveredPillarOrProbeIds.add(flag.pillar_or_probe_id);
+    }
+    flags.push(flag);
+  };
+
+  for (const flag of verified.missingItems) {
+    addFlag(flag);
+  }
+
+  if (playbook.tier2Activated) {
+    for (const probe of playbook.domainProbes) {
+      const alreadyFlagged =
+        coveredPillarOrProbeIds.has(probe.id) ||
+        flags.some(
+          (f) => f.label.trim().toLowerCase() === probe.label.trim().toLowerCase(),
+        );
+      if (!alreadyFlagged && !isProbeAlreadyCovered(probe, confirmedItems)) {
+        addFlag({
+          id: `missing_${probe.id}`,
+          bucket: probe.bucket,
+          pillar_or_probe_id: probe.id,
+          label: probe.label,
+          reason: `Domain playbook (${playbook.selectedDomain}) requires confirmation for ${probe.label.toLowerCase()}.`,
+          priority: probe.priority,
+          question: probe.question,
+        });
+      }
+    }
+  }
+
+  for (const pillar of playbook.universalPillars as readonly UniversalPillar[]) {
+    const alreadyInMissing =
+      coveredPillarOrProbeIds.has(pillar.id) ||
+      flags.some((f) => f.bucket === pillar.key);
+    if (!coveredBuckets.has(pillar.key) && !alreadyInMissing) {
+      addFlag({
+        id: `missing_${pillar.id}`,
+        bucket: pillar.key,
+        pillar_or_probe_id: pillar.id,
+        label: pillar.label,
+        reason: `No confirmed ${pillar.label.toLowerCase()} details found in client request.`,
+        priority: pillar.priority,
+        question: pillar.defaultQuestion,
+      });
+    }
+  }
+
+  return flags;
+}
+
+interface DraftQuestionCandidate {
+  bucket: BucketKey;
+  priority: QuestionPriority;
+  question: string;
+  rationale?: string;
+  linkedAuditIds: string[];
+  pillarOrProbeId?: string;
+  sourceKind: "contradiction" | "missing" | "llm_draft" | "unclear";
+}
+
+function buildGapMergedQuestions(
+  auditCards: readonly ScopeAuditCard[],
+  verified: VerifiedAuditResult,
+  missingFlags: readonly LlmMissingFlag[],
+  rawToAuditId: ReadonlyMap<string, string>,
+): {
+  primary: ClientQuestion[];
+  overflow: ClientQuestion[];
+} {
+  const candidates: DraftQuestionCandidate[] = [];
+
+  for (const contradiction of verified.contradictions) {
+    const auditId = rawToAuditId.get(contradiction.id) ?? contradiction.id;
+    candidates.push({
+      bucket: contradiction.bucket,
+      priority: "P0",
+      question: contradiction.question,
+      rationale: contradiction.summary,
+      linkedAuditIds: [auditId],
+      sourceKind: "contradiction",
+    });
+  }
+
+  for (const flag of missingFlags) {
+    const auditId = rawToAuditId.get(flag.id);
+    if (!auditId) continue;
+    candidates.push({
+      bucket: flag.bucket,
+      priority: flag.priority,
+      question: flag.question,
+      rationale: flag.reason,
+      linkedAuditIds: [auditId],
+      pillarOrProbeId: flag.pillar_or_probe_id,
+      sourceKind: "missing",
+    });
+  }
+
+  for (const draft of verified.draftQuestions) {
+    const linkedIds = (draft.linked_item_ids ?? [])
+      .map((rawId) => rawToAuditId.get(rawId) ?? rawId)
+      .filter((id) => auditCards.some((c) => c.id === id));
+
+    candidates.push({
+      bucket: draft.bucket,
+      priority: draft.priority,
+      question: draft.question,
+      linkedAuditIds: linkedIds,
+      sourceKind: "llm_draft",
+    });
+  }
+
+  for (const card of auditCards) {
+    if (card.status !== "unclear" || card.isContradiction) continue;
+    const alreadyCoveredById = candidates.some((q) =>
+      q.linkedAuditIds.includes(card.id),
+    );
+    if (alreadyCoveredById) continue;
+
+    candidates.push({
+      bucket: card.bucket,
+      priority: card.bucket === "definition_of_done" ? "P1" : "P0",
+      question:
+        card.quote !== undefined
+          ? `Could you clarify what "${card.quote}" specifically means for ${BUCKET_META[card.bucket].label.toLowerCase()}?`
+          : `Can you clarify ${card.title.toLowerCase()}?`,
+      rationale: card.riskReason,
+      linkedAuditIds: [card.id],
+      sourceKind: "unclear",
+    });
+  }
+
+  const merged: DraftQuestionCandidate[] = [];
+
+  for (const candidate of candidates) {
+    const trimmedQuestion = candidate.question.trim();
+    if (!trimmedQuestion) continue;
+
+    const candidateTokens = tokenizeMeaningfulWords(trimmedQuestion);
+    const sameNormMatch = merged.find(
+      (item) =>
+        item.question.trim().toLowerCase() === trimmedQuestion.toLowerCase(),
+    );
+    const linkedMatch =
+      sameNormMatch ??
+      merged.find(
+        (item) =>
+          item.bucket === candidate.bucket &&
+          candidate.linkedAuditIds.some((id) => item.linkedAuditIds.includes(id)),
+      );
+
+    let bestTopicMatch: DraftQuestionCandidate | undefined = linkedMatch;
+    if (!bestTopicMatch) {
+      let bestSim = 0;
+      for (const item of merged) {
+        if (item.bucket !== candidate.bucket) continue;
+        const sim = jaccardSimilarity(
+          tokenizeMeaningfulWords(item.question),
+          candidateTokens,
+        );
+        if (sim >= 0.4 && sim > bestSim) {
+          bestSim = sim;
+          bestTopicMatch = item;
+        }
+      }
+    }
+
+    const existing =
+      bestTopicMatch ??
+      (candidate.sourceKind === "unclear"
+        ? merged.find(
+            (item) =>
+              item.bucket === candidate.bucket &&
+              (item.sourceKind === "missing" || item.sourceKind === "llm_draft") &&
+              item.priority === "P0",
+          )
+        : undefined);
+
+    if (!existing) {
+      merged.push({
+        ...candidate,
+        question: trimmedQuestion,
+        linkedAuditIds: Array.from(new Set(candidate.linkedAuditIds)),
+      });
+      continue;
+    }
+
+    existing.linkedAuditIds = Array.from(
+      new Set([...existing.linkedAuditIds, ...candidate.linkedAuditIds]),
+    );
+    if (candidate.priority === "P0") {
+      existing.priority = "P0";
+    }
+    if (
+      existing.sourceKind === "missing" &&
+      candidate.sourceKind === "llm_draft" &&
+      trimmedQuestion.length > 15
+    ) {
+      existing.question = trimmedQuestion;
+    }
+  }
+
+  merged.sort((a, b) => {
+    if (a.priority !== b.priority) {
+      return a.priority === "P0" ? -1 : 1;
+    }
+    const bucketDiff = BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket];
+    if (bucketDiff !== 0) return bucketDiff;
+    return b.linkedAuditIds.length - a.linkedAuditIds.length;
+  });
+
+  const materialized: ClientQuestion[] = merged.map((item, idx) => ({
+    id: `q_${idx + 1}`,
+    bucket: item.bucket,
+    priority: item.priority,
+    question: item.question,
+    rationale: item.rationale,
+    linkedAuditIds: item.linkedAuditIds,
+    resolved: false,
+  }));
+
+  return {
+    primary: materialized.slice(0, MAX_PRIMARY_QUESTIONS),
+    overflow: materialized.slice(MAX_PRIMARY_QUESTIONS),
+  };
+}
+
+function buildBriefSections(
+  auditCards: readonly ScopeAuditCard[],
+): BriefSection[] {
+  return BUCKET_KEYS.map((bucket) => {
+    const meta = BUCKET_META[bucket];
+    const bucketCards = auditCards.filter((card) => card.bucket === bucket);
+    const confirmedCards = bucketCards.filter((c) => c.status === "confirmed");
+    const unresolvedCards = bucketCards.filter((c) => c.status !== "confirmed");
+
+    const slots: BriefSlot[] = [];
+
+    for (const card of confirmedCards) {
+      slots.push({
+        id: `slot_${card.id}`,
+        bucket,
+        label: card.title,
+        value: card.title,
+        provenance: "confirmed_quote",
+        sourceQuote: card.quote,
+        span: card.span,
+        linkedAuditId: card.id,
+        linkedQuestionId: card.linkedQuestionId,
+        isDeliverable: card.isDeliverable,
+      });
+    }
+
+    const seenQuestionLinks = new Set<string>();
+    for (const card of unresolvedCards) {
+      if (card.linkedQuestionId && seenQuestionLinks.has(card.linkedQuestionId)) {
+        continue;
+      }
+      if (card.linkedQuestionId) {
+        seenQuestionLinks.add(card.linkedQuestionId);
+      }
+
+      slots.push({
+        id: `slot_${card.id}`,
+        bucket,
+        label: card.title,
+        value: DEFAULT_UNRESOLVED_LABEL,
+        provenance: "to_be_confirmed",
+        sourceQuote: card.quote,
+        span: card.span,
+        linkedAuditId: card.id,
+        linkedQuestionId: card.linkedQuestionId,
+        isDeliverable: false,
+      });
+    }
+
+    if (slots.length === 0) {
+      slots.push({
+        id: `slot_empty_${bucket}`,
+        bucket,
+        label: meta.label,
+        value: DEFAULT_UNRESOLVED_LABEL,
+        provenance: "to_be_confirmed",
+        isDeliverable: false,
+      });
+    }
+
+    return {
+      bucket,
+      label: meta.label,
+      description: meta.description,
+      slots,
+    };
+  });
+}
+
+function buildDeliverablesChecklist(
+  submittedText: string,
+  auditCards: readonly ScopeAuditCard[],
+): ChecklistItem[] {
+  const checklist: ChecklistItem[] = [];
+
+  for (const card of auditCards) {
+    // Zero-Assumption Invariant: only verified confirmed items enter the checklist.
+    if (card.status !== "confirmed" || card.provenance !== "confirmed_quote") {
+      continue;
+    }
+    if (!card.isDeliverable) {
+      continue;
+    }
+    if (
+      !card.span ||
+      !card.quote ||
+      submittedText.slice(card.span.start, card.span.end) !== card.quote
+    ) {
+      continue;
+    }
+
+    checklist.push({
+      id: `chk_${card.id}`,
+      bucket: card.bucket,
+      text: card.title,
+      checked: false,
+      provenance: "confirmed_quote",
+      sourceQuote: card.quote,
+      span: card.span,
+      linkedAuditId: card.id,
+    });
+  }
+
+  return checklist;
+}
+
+/**
+ * Pure deterministic Readiness Meter calculation reused by backend compiler
+ * and frontend inline resolution updates.
+ */
+export function computeReadinessSummary(params: {
+  auditCards: readonly ScopeAuditCard[];
+  briefSections: readonly BriefSection[];
+  clientQuestions: readonly ClientQuestion[];
+  overflowQuestions: readonly ClientQuestion[];
+}): ReadinessSummary {
+  const allQuestions = [...params.clientQuestions, ...params.overflowQuestions];
+  const p0Blockers = allQuestions.filter(
+    (q) => !q.resolved && q.priority === "P0",
+  ).length;
+  const p1Questions = allQuestions.filter(
+    (q) => !q.resolved && q.priority === "P1",
+  ).length;
+
+  let confirmedCount = 0;
+  let unclearCount = 0;
+  let missingCount = 0;
+  for (const card of params.auditCards) {
+    if (card.status === "confirmed") confirmedCount += 1;
+    else if (card.status === "unclear") unclearCount += 1;
+    else missingCount += 1;
+  }
+
+  let totalSlots = 0;
+  let resolvedSlots = 0;
+  for (const section of params.briefSections) {
+    for (const slot of section.slots) {
+      totalSlots += 1;
+      if (slot.provenance !== "to_be_confirmed") {
+        resolvedSlots += 1;
+      }
+    }
+  }
+
+  let score = 0;
+  if (totalSlots > 0) {
+    if (resolvedSlots === totalSlots && p0Blockers === 0 && p1Questions === 0) {
+      score = 100;
+    } else {
+      const slotScore = (resolvedSlots / totalSlots) * 80;
+      const clarityBase = Math.max(0, 20 - p0Blockers * 3 - p1Questions);
+      score = Math.min(95, Math.max(5, Math.round(slotScore + clarityBase)));
+    }
+  }
+
+  return {
+    score,
+    p0Blockers,
+    p1Questions,
+    confirmedCount,
+    unclearCount,
+    missingCount,
+    totalSlots,
+    resolvedSlots,
+  };
+}
+
+/**
+ * Stage 6B: Pure TypeScript Deterministic Workspace Compiler.
+ *
+ * Transforms Stage 5 verified data + Stage 3 playbook context into all 4 UI tabs,
+ * non-overlapping sweep-line highlights, capped 4-6 P0/P1 client questions,
+ * and Readiness Summary with 0% unconfirmed checklist leakage.
+ */
+export function compileWorkspace(
+  submittedText: string,
+  verified: VerifiedAuditResult,
+  playbook: PlaybookRetrievalResult,
+): CompiledWorkspace {
+  const validConfirmed = verified.confirmedItems.filter((item) =>
+    isValidConfirmedSlice(submittedText, item),
+  );
+  const validUnclear = verified.unclearItems.filter((item) =>
+    isValidConfirmedSlice(submittedText, item),
+  );
+  const validContradictions = verified.contradictions.filter(
+    (c) =>
+      submittedText.slice(c.spanA.start, c.spanA.end) === c.verifiedQuoteA &&
+      submittedText.slice(c.spanB.start, c.spanB.end) === c.verifiedQuoteB,
+  );
+
+  const missingFlags = collectMissingFlags(verified, validConfirmed, playbook);
+  const rawToAuditId = new Map<string, string>();
+  const auditCards: ScopeAuditCard[] = [];
+  let cardSeq = 0;
+
+  const nextAuditId = (prefix: string): string => {
+    cardSeq += 1;
+    return `audit_${prefix}_${cardSeq}`;
+  };
+
+  for (const item of validConfirmed) {
+    const id = nextAuditId("confirmed");
+    rawToAuditId.set(item.id, id);
+    auditCards.push({
+      id,
+      status: "confirmed",
+      provenance: "confirmed_quote",
+      bucket: item.bucket,
+      title: item.summary,
+      quote: item.verifiedQuote,
+      span: item.span,
+      verificationStatus: item.verificationStatus,
+      isDeliverable: isDeliverableEligible(item),
+    });
+  }
+
+  for (const item of validUnclear) {
+    const id = nextAuditId("unclear");
+    rawToAuditId.set(item.id, id);
+    auditCards.push({
+      id,
+      status: "unclear",
+      provenance: "to_be_confirmed",
+      bucket: item.bucket,
+      title: item.summary,
+      quote: item.verifiedQuote,
+      span: item.span,
+      verificationStatus: item.verificationStatus,
+      riskReason: item.risk_reason ?? "Ambiguous wording requires client confirmation.",
+      isDeliverable: false,
+    });
+  }
+
+  for (const contradiction of validContradictions) {
+    const id = nextAuditId("contradiction");
+    rawToAuditId.set(contradiction.id, id);
+    auditCards.push({
+      id,
+      status: "unclear",
+      provenance: "to_be_confirmed",
+      bucket: contradiction.bucket,
+      title: contradiction.summary,
+      quote: `"${contradiction.verifiedQuoteA}" vs "${contradiction.verifiedQuoteB}"`,
+      span: contradiction.spanA,
+      verificationStatus: contradiction.verificationStatus,
+      riskReason: "Conflicting statements detected in client request.",
+      isContradiction: true,
+      isDeliverable: false,
+    });
+  }
+
+  for (const flag of missingFlags) {
+    const id = nextAuditId("missing");
+    rawToAuditId.set(flag.id, id);
+    auditCards.push({
+      id,
+      status: "missing",
+      provenance: "to_be_confirmed",
+      bucket: flag.bucket,
+      title: flag.label,
+      riskReason: flag.reason,
+      isDeliverable: false,
+    });
+  }
+
+  const sanitizedVerified: VerifiedAuditResult = {
+    ...verified,
+    confirmedItems: validConfirmed,
+    unclearItems: validUnclear,
+    contradictions: validContradictions,
+  };
+
+  const highlights = buildHighlightSpansFromVerification(
+    submittedText,
+    sanitizedVerified,
+    rawToAuditId,
+  );
+
+  const { primary: clientQuestions, overflow: overflowQuestions } =
+    buildGapMergedQuestions(
+      auditCards,
+      sanitizedVerified,
+      missingFlags,
+      rawToAuditId,
+    );
+
+  const allQuestions = [...clientQuestions, ...overflowQuestions];
+  for (const card of auditCards) {
+    if (card.status === "confirmed") continue;
+    const directQuestion = allQuestions.find((q) =>
+      q.linkedAuditIds.includes(card.id),
+    );
+    const bucketQuestion =
+      directQuestion ?? allQuestions.find((q) => q.bucket === card.bucket);
+    if (bucketQuestion) {
+      card.linkedQuestionId = bucketQuestion.id;
+    }
+  }
+
+  const briefSections = buildBriefSections(auditCards);
+  const deliverablesChecklist = buildDeliverablesChecklist(
+    submittedText,
+    auditCards,
+  );
+  const readiness = computeReadinessSummary({
+    auditCards,
+    briefSections,
+    clientQuestions,
+    overflowQuestions,
+  });
+
+  return {
+    submittedText,
+    highlights,
+    auditCards,
+    briefSections,
+    deliverablesChecklist,
+    clientQuestions,
+    overflowQuestions,
+    readiness,
+  };
 }
