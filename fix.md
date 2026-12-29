@@ -202,3 +202,15 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Replaced substring `.includes(...)` with Unicode boundary-aware `containsNormalizedPhrase` and added an unchanged-prefix span check in the 2-arg `computeAuditDiff` fallback so unaltered non-pure-smell phrases inside `previousAuditText` are not re-reported as newly confirmed.
   - Added regression tests in `tests/auditRoute.test.ts`.
 
+---
+
+## Bug 18 / M4 (Medium): Gemini `thinkingConfig` Latency Omission & Whitespace-Only `risk_reason` Leakage
+- **Where:** `src/lib/llm/geminiAuditor.ts` (`buildAuditGenerationConfig`, `runGeminiAudit`), `src/lib/llm/schema.ts` (`parseRawAuditJson`), `tests/llmAuditor.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. `runGeminiAudit` configured `gemini-2.5-flash` without `thinkingConfig: { thinkingBudget: 0 }`, leaving dynamic model thinking enabled and adding latency risk toward the `12_000ms` timeout and `< 5s` median target.
+  2. `parseRawAuditJson` left whitespace-only optional fields like `risk_reason: "   "` and untrimmed text untouched (`WHITESPACE_RISK_REASON: "   "`), defeating `compileWorkspace`'s default unclear risk-reason fallback.
+- **Remedy Applied:**
+  - Extracted `buildAuditGenerationConfig` in `geminiAuditor.ts`, setting `thinkingConfig: { thinkingBudget: 0 }` on `gemini-2.5-flash*` models for both Attempt 1 and the JSON repair retry.
+  - Normalized and trimmed parsed item/contradiction/missing/question strings inside `parseRawAuditJson` (omitting blank `risk_reason` while keeping `source_quote` substrings verbatim for Stage 5 exact verification).
+  - Added assertions in `tests/llmAuditor.test.ts`.
+

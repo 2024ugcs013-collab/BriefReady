@@ -180,11 +180,13 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
   it("returns valid parsed output on first pass with structured JSON config", async () => {
     let capturedMimeType: string | undefined;
     let capturedHasSchema = false;
+    let capturedThinkingBudget: number | undefined;
 
     const client: GeminiGenerateClient = {
       async generateContent(params) {
         capturedMimeType = params.config?.responseMimeType;
         capturedHasSchema = Boolean(params.config?.responseJsonSchema);
+        capturedThinkingBudget = params.config?.thinkingConfig?.thinkingBudget;
         return {
           text: JSON.stringify({
             items: [
@@ -214,10 +216,36 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
 
     expect(capturedMimeType).toBe("application/json");
     expect(capturedHasSchema).toBe(true);
+    expect(capturedThinkingBudget).toBe(0);
     expect(outcome.ok).toBe(true);
     expect(outcome.retriedJsonRepair).toBe(false);
     if (outcome.ok) {
       expect(outcome.rawOutput.items).toHaveLength(1);
+    }
+
+    // Bug M4: strips whitespace-only optional risk_reason so downstream fallback descriptions apply cleanly.
+    const blankRisk = parseRawAuditJson(
+      JSON.stringify({
+        items: [
+          {
+            id: " u1 ",
+            bucket: "deliverables_pages",
+            status: "unclear",
+            summary: " Clarify modern ",
+            source_quote: "modern",
+            risk_reason: "   ",
+          },
+        ],
+        contradictions: [],
+        missing: [],
+        questions: [],
+      }),
+    );
+    expect(blankRisk.ok).toBe(true);
+    if (blankRisk.ok) {
+      expect(blankRisk.data.items[0]?.id).toBe("u1");
+      expect(blankRisk.data.items[0]?.summary).toBe("Clarify modern");
+      expect(blankRisk.data.items[0]?.risk_reason).toBeUndefined();
     }
   });
 

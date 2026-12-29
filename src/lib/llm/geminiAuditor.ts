@@ -145,6 +145,23 @@ async function generateWithTimeout(
   }
 }
 
+function buildAuditGenerationConfig(
+  systemInstruction: string,
+  temperature: number,
+  model: string,
+): NonNullable<GenerateContentParameters["config"]> {
+  const supportsThinkingDisable = /gemini-2\.5-flash/i.test(model);
+  return {
+    systemInstruction,
+    temperature,
+    responseMimeType: "application/json",
+    responseJsonSchema: GEMINI_AUDIT_RESPONSE_SCHEMA,
+    ...(supportsThinkingDisable
+      ? { thinkingConfig: { thinkingBudget: 0 } }
+      : {}),
+  };
+}
+
 /**
  * Stage 4: Runs structured JSON extraction via Gemini (`@google/genai`)
  * with strict timeout enforcement (default 12s), Zod validation, and at most
@@ -186,12 +203,7 @@ export async function runGeminiAudit(
       {
         model,
         contents: userPrompt,
-        config: {
-          systemInstruction,
-          temperature: 0.1,
-          responseMimeType: "application/json",
-          responseJsonSchema: GEMINI_AUDIT_RESPONSE_SCHEMA,
-        },
+        config: buildAuditGenerationConfig(systemInstruction, 0.1, model),
       },
       deadline - Date.now(),
       timeoutMs,
@@ -230,12 +242,7 @@ export async function runGeminiAudit(
       {
         model,
         contents: repairPrompt,
-        config: {
-          systemInstruction,
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseJsonSchema: GEMINI_AUDIT_RESPONSE_SCHEMA,
-        },
+        config: buildAuditGenerationConfig(systemInstruction, 0, model),
       },
       deadline - Date.now(),
       timeoutMs,

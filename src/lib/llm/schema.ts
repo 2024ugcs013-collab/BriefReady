@@ -226,20 +226,77 @@ export function parseRawAuditJson(rawText: string): RawAuditParseResult {
   }
 
   const normalized: RawAuditOutput = {
-    items: validated.data.items.filter(
-      (item) => item.summary.trim().length > 0 && item.source_quote.trim().length > 0,
-    ),
-    contradictions: validated.data.contradictions.filter(
-      (c) =>
-        c.summary.trim().length > 0 &&
-        c.quote_a.trim().length > 0 &&
-        c.quote_b.trim().length > 0 &&
-        c.question.trim().length > 0,
-    ),
-    missing: validated.data.missing.filter(
-      (m) => m.label.trim().length > 0 && m.question.trim().length > 0,
-    ),
-    questions: validated.data.questions.filter((q) => q.question.trim().length > 0),
+    items: validated.data.items
+      .filter(
+        (item) =>
+          item.id.trim().length > 0 &&
+          item.summary.trim().length > 0 &&
+          item.source_quote.trim().length > 0,
+      )
+      .map((item) => {
+        const trimmedRisk = item.risk_reason?.trim();
+        return {
+          id: item.id.trim(),
+          bucket: item.bucket,
+          status: item.status,
+          summary: item.summary.trim(),
+          source_quote: item.source_quote,
+          ...(trimmedRisk ? { risk_reason: trimmedRisk } : {}),
+          ...(item.is_deliverable !== undefined
+            ? { is_deliverable: item.is_deliverable }
+            : {}),
+        };
+      }),
+    contradictions: validated.data.contradictions
+      .filter(
+        (c) =>
+          c.id.trim().length > 0 &&
+          c.summary.trim().length > 0 &&
+          c.quote_a.trim().length > 0 &&
+          c.quote_b.trim().length > 0 &&
+          c.question.trim().length > 0,
+      )
+      .map((c) => ({
+        id: c.id.trim(),
+        bucket: c.bucket,
+        summary: c.summary.trim(),
+        quote_a: c.quote_a,
+        quote_b: c.quote_b,
+        question: c.question.trim(),
+      })),
+    missing: validated.data.missing
+      .filter(
+        (m) =>
+          m.id.trim().length > 0 &&
+          m.label.trim().length > 0 &&
+          m.question.trim().length > 0,
+      )
+      .map((m) => ({
+        id: m.id.trim(),
+        bucket: m.bucket,
+        ...(m.pillar_or_probe_id?.trim()
+          ? { pillar_or_probe_id: m.pillar_or_probe_id.trim() }
+          : {}),
+        label: m.label.trim(),
+        reason:
+          m.reason.trim() || "Requires client confirmation before scoping.",
+        priority: m.priority,
+        question: m.question.trim(),
+      })),
+    questions: validated.data.questions
+      .filter((q) => q.id.trim().length > 0 && q.question.trim().length > 0)
+      .map((q) => {
+        const cleanedLinks = q.linked_item_ids
+          ?.map((id) => id.trim())
+          .filter((id) => id.length > 0);
+        return {
+          id: q.id.trim(),
+          bucket: q.bucket,
+          priority: q.priority,
+          question: q.question.trim(),
+          ...(cleanedLinks !== undefined ? { linked_item_ids: cleanedLinks } : {}),
+        };
+      }),
     ...(validated.data.dismissed_smell_ids
       ? {
           dismissed_smell_ids: validated.data.dismissed_smell_ids
