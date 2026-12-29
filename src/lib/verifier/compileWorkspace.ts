@@ -20,6 +20,7 @@ import {
   type TextSpan,
   type UniversalPillar,
   type VerifiedAuditResult,
+  type VerifiedContradiction,
   type VerifiedItem,
 } from "@/types/briefready";
 
@@ -257,23 +258,48 @@ function isDeliverableEligible(item: VerifiedItem): boolean {
   return item.bucket === "deliverables_pages" || item.bucket === "features";
 }
 
-function isProbeAlreadyCovered(
+const EXPLICIT_PLATFORM_PROBES = new Set(["ecom_platform"]);
+const PLATFORM_NEGATION_RE =
+  /\b(?:no|not|without|skip|avoid)\s+(?:a\s+)?(?:shopify|woocommerce|magento|custom\s+store)\b/i;
+
+export function isProbeAddressed(
   probe: DomainProbe,
   confirmedItems: readonly VerifiedItem[],
+  submittedText?: string,
 ): boolean {
   const corpus = confirmedItems
     .map((item) => `${item.summary} ${item.verifiedQuote}`.toLowerCase())
     .join(" ");
-  return probe.checkKeywords.some((kw) => corpus.includes(kw.toLowerCase()));
+
+  if (probe.checkKeywords.some((kw) => corpus.includes(kw.toLowerCase()))) {
+    return true;
+  }
+
+  if (
+    submittedText &&
+    EXPLICIT_PLATFORM_PROBES.has(probe.id) &&
+    !PLATFORM_NEGATION_RE.test(submittedText)
+  ) {
+    return /\b(?:shopify|woocommerce|magento)\b/i.test(submittedText);
+  }
+
+  return false;
 }
 
 function collectMissingFlags(
+  submittedText: string,
   verified: VerifiedAuditResult,
   confirmedItems: readonly VerifiedItem[],
+  unclearItems: readonly VerifiedItem[],
+  contradictions: readonly VerifiedContradiction[],
   playbook: PlaybookRetrievalResult,
 ): LlmMissingFlag[] {
   const flags: LlmMissingFlag[] = [];
   const coveredBuckets = new Set<BucketKey>(confirmedItems.map((item) => item.bucket));
+  const unclearBuckets = new Set<BucketKey>(unclearItems.map((item) => item.bucket));
+  const contradictionBuckets = new Set<BucketKey>(
+    contradictions.map((c) => c.bucket),
+  );
   const seenKeys = new Set<string>();
   const coveredPillarOrProbeIds = new Set<string>();
 
@@ -296,9 +322,14 @@ function collectMissingFlags(
       const alreadyFlagged =
         coveredPillarOrProbeIds.has(probe.id) ||
         flags.some(
-          (f) => f.label.trim().toLowerCase() === probe.label.trim().toLowerCase(),
+          (f) =>
+            !f.id.startsWith("downgraded_") &&
+            f.label.trim().toLowerCase() === probe.label.trim().toLowerCase(),
         );
-      if (!alreadyFlagged && !isProbeAlreadyCovered(probe, confirmedItems)) {
+      if (
+        !alreadyFlagged &&
+        !isProbeAddressed(probe, confirmedItems, submittedText)
+      ) {
         addFlag({
           id: `missing_${probe.id}`,
           bucket: probe.bucket,
@@ -315,8 +346,14 @@ function collectMissingFlags(
   for (const pillar of playbook.universalPillars as readonly UniversalPillar[]) {
     const alreadyInMissing =
       coveredPillarOrProbeIds.has(pillar.id) ||
-      flags.some((f) => f.bucket === pillar.key);
-    if (!coveredBuckets.has(pillar.key) && !alreadyInMissing) {
+      flags.some(
+        (f) => !f.id.startsWith("downgraded_") && f.bucket === pillar.key,
+      );
+    const hasConfirmedWithoutUnclear =
+      coveredBuckets.has(pillar.key) && !unclearBuckets.has(pillar.key);
+    const hasContradiction = contradictionBuckets.has(pillar.key);
+
+    if (!hasConfirmedWithoutUnclear && !alreadyInMissing && !hasContradiction) {
       addFlag({
         id: `missing_${pillar.id}`,
         bucket: pillar.key,
@@ -366,6 +403,7 @@ function buildGapMergedQuestions(
   }
 
   for (const flag of missingFlags) {
+    if (flag.id.startsWith("downgraded_") || !flag.question.trim()) continue;
     const auditId = rawToAuditId.get(flag.id);
     if (!auditId) continue;
     candidates.push({
@@ -454,7 +492,9 @@ function buildGapMergedQuestions(
         ? merged.find(
             (item) =>
               item.bucket === candidate.bucket &&
-              (item.sourceKind === "missing" || item.sourceKind === "llm_draft") &&
+              (item.sourceKind === "contradiction" ||
+                item.sourceKind === "missing" ||
+                item.sourceKind === "llm_draft") &&
               item.priority === "P0",
           )
         : undefined);
@@ -699,7 +739,14 @@ export function compileWorkspace(
       submittedText.slice(c.spanB.start, c.spanB.end) === c.verifiedQuoteB,
   );
 
-  const missingFlags = collectMissingFlags(verified, validConfirmed, playbook);
+  const missingFlags = collectMissingFlags(
+    submittedText,
+    verified,
+    validConfirmed,
+    validUnclear,
+    validContradictions,
+    playbook,
+  );
   const rawToAuditId = new Map<string, string>();
   const auditCards: ScopeAuditCard[] = [];
   let cardSeq = 0;

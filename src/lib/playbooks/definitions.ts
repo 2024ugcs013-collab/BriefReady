@@ -192,7 +192,7 @@ export const DOMAIN_PLAYBOOKS: readonly PlaybookDefinition[] = [
         priority: "P0",
         question:
           "How many products/SKUs and variants will launch initially, and will you supply all product photos, prices, and descriptions?",
-        checkKeywords: ["product photos", "catalog", "sku", "skus", "descriptions", "inventory", "csv"],
+        checkKeywords: ["product photos", "photos", "images", "descriptions", "catalog supplied", "csv"],
       },
       {
         id: "ecom_payments",

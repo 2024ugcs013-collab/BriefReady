@@ -264,17 +264,30 @@ describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Cras
         ).toBe(item.verifiedQuote);
       }
 
-      // Zero fabricated terms may enter confirmedItems or deliverablesChecklist.
+      // Zero fabricated terms may enter confirmedItems, deliverablesChecklist, or clientQuestions.
       const confirmedSerialized = verified.confirmedItems
         .map((c) => `${c.summary} ${c.verifiedQuote}`.toLowerCase())
         .join(" ");
       const checklistSerialized = workspace.deliverablesChecklist
         .map((c) => `${c.text} ${c.sourceQuote ?? ""}`.toLowerCase())
         .join(" ");
+      const questionsSerialized = [
+        ...workspace.clientQuestions,
+        ...workspace.overflowQuestions,
+      ]
+        .map((q) => q.question.toLowerCase())
+        .join(" ");
 
       for (const forbidden of gc.forbiddenHallucinatedTerms) {
-        expect(confirmedSerialized).not.toContain(forbidden.toLowerCase());
-        expect(checklistSerialized).not.toContain(forbidden.toLowerCase());
+        expect(confirmedSerialized, `${gc.id} confirmed`).not.toContain(
+          forbidden.toLowerCase(),
+        );
+        expect(checklistSerialized, `${gc.id} checklist`).not.toContain(
+          forbidden.toLowerCase(),
+        );
+        expect(questionsSerialized, `${gc.id} questions`).not.toContain(
+          forbidden.toLowerCase(),
+        );
       }
 
       for (const chk of workspace.deliverablesChecklist) {
@@ -328,5 +341,44 @@ describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Cras
         MAX_PRIMARY_QUESTIONS,
       );
     }
+  });
+
+  it("enforces fix regressions: contradiction merge, asset ownership, platform skip, and bucket-smell symmetry", () => {
+    const gc09 = GOLDEN_CASES.find((c) => c.id === "gc_09_explicit_contradiction")!;
+    const n9 = normalizeInput(gc09.rawText);
+    const p9 = runPreScan(n9.normalizedText);
+    const pb9 = retrievePlaybook(n9.normalizedText);
+    const v9 = verifyAuditOutput(n9.normalizedText, gc09.hostileMockLlmOutput, p9);
+    const w9 = compileWorkspace(n9.normalizedText, v9, pb9);
+    const timelineQuestions9 = w9.clientQuestions.filter(
+      (q) => q.bucket === "dates_timeline",
+    );
+    expect(timelineQuestions9).toHaveLength(1);
+
+    const gc11 = GOLDEN_CASES.find((c) => c.id === "gc_11_shopify_solo_ecommerce")!;
+    const n11 = normalizeInput(gc11.rawText);
+    const p11 = runPreScan(n11.normalizedText);
+    const pb11 = retrievePlaybook(n11.normalizedText);
+    const fb11 = runDeterministicAudit(n11, p11, pb11);
+    const q11Text = [
+      ...fb11.workspace.clientQuestions,
+      ...fb11.workspace.overflowQuestions,
+    ]
+      .map((q) => q.question.toLowerCase())
+      .join(" ");
+    expect(q11Text).toContain("product photos");
+    expect(q11Text).not.toContain("prefer a platform like shopify");
+
+    const gc02 = GOLDEN_CASES.find((c) => c.id === "gc_02_messy_ecommerce_whatsapp")!;
+    const n2 = normalizeInput(gc02.rawText);
+    const p2 = runPreScan(n2.normalizedText);
+    const pb2 = retrievePlaybook(n2.normalizedText);
+    const v2 = verifyAuditOutput(n2.normalizedText, gc02.hostileMockLlmOutput, p2);
+    const w2 = compileWorkspace(n2.normalizedText, v2, pb2);
+    expect(
+      w2.auditCards.some(
+        (c) => c.status === "missing" && c.bucket === "deliverables_pages",
+      ),
+    ).toBe(true);
   });
 });

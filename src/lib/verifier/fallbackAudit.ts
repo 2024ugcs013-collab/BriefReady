@@ -1,4 +1,7 @@
-import { compileWorkspace } from "@/lib/verifier/compileWorkspace";
+import {
+  compileWorkspace,
+  isProbeAddressed,
+} from "@/lib/verifier/compileWorkspace";
 import { verifyAuditOutput } from "@/lib/verifier/quoteVerifier";
 import type {
   BucketKey,
@@ -11,6 +14,7 @@ import type {
   PreScanResult,
   RawAuditOutput,
   VerifiedAuditResult,
+  VerifiedItem,
 } from "@/types/briefready";
 
 export interface DeterministicAuditBundle {
@@ -31,21 +35,36 @@ function anchorBucketHasSmell(preScan: PreScanResult, bucket: BucketKey): boolea
 export function buildFallbackRawAudit(
   preScan: PreScanResult,
   playbook: PlaybookRetrievalResult,
+  submittedText?: string,
 ): RawAuditOutput {
   const items: LlmExtractedItem[] = [];
   const missing: LlmMissingFlag[] = [];
   const questions: LlmDraftQuestion[] = [];
+  const pseudoConfirmedItems: VerifiedItem[] = [];
 
   for (const anchor of preScan.anchors) {
+    const isDeliverable =
+      anchor.bucketHint === "deliverables_pages" ||
+      anchor.bucketHint === "features";
     items.push({
       id: `fb_${anchor.id}`,
       bucket: anchor.bucketHint,
       status: "confirmed",
       summary: anchor.label,
       source_quote: anchor.quote,
-      is_deliverable:
-        anchor.bucketHint === "deliverables_pages" ||
-        anchor.bucketHint === "features",
+      is_deliverable: isDeliverable,
+    });
+    pseudoConfirmedItems.push({
+      id: `fb_${anchor.id}`,
+      bucket: anchor.bucketHint,
+      status: "confirmed",
+      summary: anchor.label,
+      source_quote: anchor.quote,
+      verifiedQuote: anchor.quote,
+      span: anchor.span,
+      verificationStatus: "verified_exact",
+      origin: "prescan_anchor",
+      is_deliverable: isDeliverable,
     });
   }
 
@@ -66,17 +85,10 @@ export function buildFallbackRawAudit(
     preScan.anchors.map((anchor) => anchor.bucketHint),
   );
   const coveredBucketsByProbes = new Set<BucketKey>();
-  const confirmedCorpus = preScan.anchors
-    .map((anchor) => `${anchor.label} ${anchor.quote}`.toLowerCase())
-    .join(" ");
 
   if (playbook.tier2Activated) {
     for (const probe of playbook.domainProbes) {
-      const covered = probe.checkKeywords.some((kw) =>
-        confirmedCorpus.includes(kw.toLowerCase()),
-      );
-      if (covered) {
-        coveredBucketsByProbes.add(probe.bucket);
+      if (isProbeAddressed(probe, pseudoConfirmedItems, submittedText)) {
         continue;
       }
 
@@ -161,7 +173,11 @@ export function runDeterministicAudit(
   preScan: PreScanResult,
   playbook: PlaybookRetrievalResult,
 ): DeterministicAuditBundle {
-  const rawOutput = buildFallbackRawAudit(preScan, playbook);
+  const rawOutput = buildFallbackRawAudit(
+    preScan,
+    playbook,
+    normalizedInput.normalizedText,
+  );
   const verification = verifyAuditOutput(
     normalizedInput.normalizedText,
     rawOutput,

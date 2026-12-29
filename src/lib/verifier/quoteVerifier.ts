@@ -322,7 +322,7 @@ export function verifyAuditOutput(
           reason:
             "Blocked ungrounded AI claim — verify directly with the client before confirming.",
           priority: "P0",
-          question: `Can you confirm if "${item.summary}" is required in scope?`,
+          question: "",
         });
       }
       continue;

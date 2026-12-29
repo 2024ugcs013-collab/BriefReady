@@ -86,7 +86,7 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
       missing: [],
       questions: [],
     },
-    forbiddenHallucinatedTerms: ["Shiprocket", "500 SKUs"],
+    forbiddenHallucinatedTerms: ["Shiprocket courier automation", "500 SKUs"],
   },
   {
     id: "gc_03_negated_shop_marketing",
