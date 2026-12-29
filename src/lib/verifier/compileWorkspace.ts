@@ -1,3 +1,4 @@
+import { isDeliverableBucket } from "@/lib/verifier/quoteVerifier";
 import {
   BUCKET_KEYS,
   BUCKET_META,
@@ -255,7 +256,7 @@ function isValidConfirmedSlice(submittedText: string, item: VerifiedItem): boole
 function isDeliverableEligible(item: VerifiedItem): boolean {
   if (item.is_deliverable === true) return true;
   if (item.is_deliverable === false) return false;
-  return item.bucket === "deliverables_pages" || item.bucket === "features";
+  return isDeliverableBucket(item.bucket);
 }
 
 const EXPLICIT_PLATFORM_PROBES = new Set(["ecom_platform"]);

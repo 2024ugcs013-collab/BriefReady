@@ -122,6 +122,42 @@ describe("Stage 5: Quote-Verification Guardrail", () => {
     );
     expect(verified.stats.blockedHallucinationsCount).toBe(3);
   });
+
+  it("keeps features-anchor is_deliverable consistent between Stage 5 recovery and fallback mode (Bug H1)", () => {
+    const text = "Need 2 contact forms and 3 payment gateways.";
+    const norm = normalizeInput(text);
+    const preScan = runPreScan(norm.normalizedText);
+    const playbook = retrievePlaybook(norm.normalizedText);
+
+    const recovered = verifyAuditOutput(
+      norm.normalizedText,
+      { items: [], contradictions: [], missing: [], questions: [] },
+      preScan,
+    );
+    const recoveredWorkspace = compileWorkspace(
+      norm.normalizedText,
+      recovered,
+      playbook,
+    );
+
+    const fallback = runDeterministicAudit(norm, preScan, playbook);
+
+    expect(recovered.confirmedItems.map((i) => i.is_deliverable)).toEqual([
+      true,
+      true,
+    ]);
+    expect(
+      fallback.verification.confirmedItems.map((i) => i.is_deliverable),
+    ).toEqual([true, true]);
+    expect(
+      recoveredWorkspace.deliverablesChecklist.map((c) => c.sourceQuote),
+    ).toEqual(
+      fallback.workspace.deliverablesChecklist.map((c) => c.sourceQuote),
+    );
+    expect(
+      recoveredWorkspace.deliverablesChecklist.map((c) => c.sourceQuote),
+    ).toEqual(["2 contact forms", "3 payment gateways"]);
+  });
 });
 
 describe("Stage 6: Sweep-Line Interval Merger & Workspace Compiler", () => {

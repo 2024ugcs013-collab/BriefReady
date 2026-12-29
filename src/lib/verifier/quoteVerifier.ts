@@ -1,4 +1,5 @@
 import type {
+  BucketKey,
   InterceptedHallucination,
   LlmExtractedItem,
   LlmMissingFlag,
@@ -30,6 +31,14 @@ const PURE_SMELL_CATEGORIES = new Set([
   "elastic_deadline",
   "open_ended_trap",
 ]);
+
+/**
+ * Returns `true` for buckets whose confirmed concrete items belong on the
+ * Deliverables Checklist (`deliverables_pages` and `features`).
+ */
+export function isDeliverableBucket(bucket: BucketKey): boolean {
+  return bucket === "deliverables_pages" || bucket === "features";
+}
 
 function spansOverlap(a: TextSpan, b: TextSpan): boolean {
   return a.start < b.end && b.start < a.end;
@@ -446,7 +455,7 @@ export function verifyAuditOutput(
         span: anchor.span,
         verificationStatus: "verified_exact",
         origin: "prescan_anchor",
-        is_deliverable: anchor.bucketHint === "deliverables_pages",
+        is_deliverable: isDeliverableBucket(anchor.bucketHint),
       });
     }
 

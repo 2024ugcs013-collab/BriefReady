@@ -2,7 +2,10 @@ import {
   compileWorkspace,
   isProbeAddressed,
 } from "@/lib/verifier/compileWorkspace";
-import { verifyAuditOutput } from "@/lib/verifier/quoteVerifier";
+import {
+  isDeliverableBucket,
+  verifyAuditOutput,
+} from "@/lib/verifier/quoteVerifier";
 import type {
   BucketKey,
   CompiledWorkspace,
@@ -43,9 +46,7 @@ export function buildFallbackRawAudit(
   const pseudoConfirmedItems: VerifiedItem[] = [];
 
   for (const anchor of preScan.anchors) {
-    const isDeliverable =
-      anchor.bucketHint === "deliverables_pages" ||
-      anchor.bucketHint === "features";
+    const isDeliverable = isDeliverableBucket(anchor.bucketHint);
     items.push({
       id: `fb_${anchor.id}`,
       bucket: anchor.bucketHint,

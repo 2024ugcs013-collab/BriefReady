@@ -100,3 +100,16 @@ The following issues were found during a cross-stage deep dive across Steps 0–
 - **Fix Applied:**
   Added optional `dismissed_smell_ids?: string[]` to `RawAuditOutput`, `RawAuditOutputSchema`, and `buildAuditorSystemPrompt()`, and updated `quoteVerifier.ts` to honor explicit Stage 4 dismissals strictly for `vague_adjective` smells (preventing prompt injection from suppressing `elastic_deadline`, `open_ended_trap`, or `hidden_complexity` traps). *(Note: Round 3 `restoreWorkspacePii` offset remapping remains a planned frontend/Round 3 step when wiring the PII toggle.)*
 
+---
+
+# Post-Step-4 Full-System Deep Dive — Fixes Log
+
+## Bug 10 / H1 (High): `is_deliverable` Mismatch Between Stage 5 Anchor Recovery and Stage 6 Fallback
+- **Where:** `src/lib/verifier/quoteVerifier.ts` (`isDeliverableBucket`, `verifyAuditOutput`), `src/lib/verifier/fallbackAudit.ts` (`buildFallbackRawAudit`), `src/lib/verifier/compileWorkspace.ts` (`isDeliverableEligible`), `tests/verifier.test.ts`
+- **Root Cause & Observed Evidence:**
+  When Stage 2 extracted a countable `features` anchor (e.g., `"2 contact forms"` or `"3 payment gateways"`) that Gemini omitted, Stage 5 recovery set `is_deliverable: anchor.bucketHint === "deliverables_pages"` (`false`), excluding it from Tab 3 (`deliverablesChecklist`). Meanwhile `prompt.ts`, `fallbackAudit.ts`, and `compileWorkspace.ts` treated both `deliverables_pages` and `features` as `is_deliverable: true`. On `"Need 2 contact forms"`, Stage 5 recovery returned `is_deliverable: [false]` while fallback returned `[true]`.
+- **Remedy Applied:**
+  - Exported a single shared helper `isDeliverableBucket(bucket)` in `src/lib/verifier/quoteVerifier.ts` returning `bucket === "deliverables_pages" || bucket === "features"`.
+  - Updated `verifyAuditOutput` Stage 2 anchor recovery (`src/lib/verifier/quoteVerifier.ts`), `buildFallbackRawAudit` (`src/lib/verifier/fallbackAudit.ts`), and `isDeliverableEligible` (`src/lib/verifier/compileWorkspace.ts`) to all delegate to `isDeliverableBucket(...)`.
+  - Added a regression test in `tests/verifier.test.ts` verifying identical `is_deliverable: true` and `deliverablesChecklist` outputs across Stage 5 recovery and fallback mode.
+
