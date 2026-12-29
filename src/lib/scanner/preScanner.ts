@@ -100,7 +100,7 @@ const DELIVERABLE_COUNT_UNITS = [
 ].join("|");
 
 const FEATURE_COUNT_UNITS = [
-  "forms?",
+  "(?:(?:contact|lead|signup|custom|order|booking)\\s+)?forms?",
   "workflows?",
   "user\\s+roles?",
   "roles?",

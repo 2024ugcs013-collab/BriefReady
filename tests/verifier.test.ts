@@ -1,0 +1,332 @@
+import { describe, expect, it } from "vitest";
+import { normalizeInput } from "@/lib/normalizeInput";
+import { retrievePlaybook } from "@/lib/playbooks/retriever";
+import { runPreScan } from "@/lib/scanner/preScanner";
+import {
+  compileWorkspace,
+  computeReadinessSummary,
+  mergeHighlightIntervals,
+} from "@/lib/verifier/compileWorkspace";
+import { runDeterministicAudit } from "@/lib/verifier/fallbackAudit";
+import {
+  verifyAuditOutput,
+  verifyQuoteAgainstText,
+} from "@/lib/verifier/quoteVerifier";
+import {
+  BUCKET_KEYS,
+  DEFAULT_UNRESOLVED_LABEL,
+  MAX_PRIMARY_QUESTIONS,
+  type RawAuditOutput,
+} from "@/types/briefready";
+import { GOLDEN_CASES } from "./goldenCases";
+
+describe("Stage 5: Quote-Verification Guardrail", () => {
+  it("distinguishes verified_exact vs verified_normalized and replaces normalized quotes verbatim", () => {
+    const text = "Need:\n  - 40   products\n  - UPI\n  - İstanbul store";
+
+    const exact = verifyQuoteAgainstText(text, "UPI");
+    expect(exact.matched).toBe(true);
+    expect(exact.verificationStatus).toBe("verified_exact");
+    expect(exact.verifiedQuote).toBe("UPI");
+    expect(text.slice(exact.span!.start, exact.span!.end)).toBe("UPI");
+
+    const normalized = verifyQuoteAgainstText(text, "40 products");
+    expect(normalized.matched).toBe(true);
+    expect(normalized.verificationStatus).toBe("verified_normalized");
+    expect(normalized.verifiedQuote).toBe("40   products");
+    expect(text.slice(normalized.span!.start, normalized.span!.end)).toBe(
+      "40   products",
+    );
+
+    const caseFolded = verifyQuoteAgainstText(text, "upi");
+    expect(caseFolded.matched).toBe(true);
+    expect(caseFolded.verificationStatus).toBe("verified_normalized");
+    expect(caseFolded.verifiedQuote).toBe("UPI");
+
+    const unicodeFolded = verifyQuoteAgainstText(text, "i\u0307stanbul store");
+    expect(unicodeFolded.matched).toBe(true);
+    expect(unicodeFolded.verifiedQuote).toBe("İstanbul store");
+  });
+
+  it("rejects empty, punctuation-only, and fabricated quotes", () => {
+    const text = "Build a modern website quickly.";
+
+    expect(verifyQuoteAgainstText(text, "").matched).toBe(false);
+    expect(verifyQuoteAgainstText(text, "   ").matched).toBe(false);
+    expect(verifyQuoteAgainstText(text, "...").matched).toBe(false);
+    expect(verifyQuoteAgainstText(text, "5 pages").matched).toBe(false);
+  });
+
+  it("prefers boundary-aligned matches and blocks hallucinated claims & pure smells", () => {
+    const text = "We want to modernize.\nBuild a modern site quickly.";
+    const preScan = runPreScan(text);
+
+    const raw: RawAuditOutput = {
+      items: [
+        {
+          id: "i1",
+          bucket: "deliverables_pages",
+          status: "confirmed",
+          summary: "Modern styling",
+          source_quote: "modern",
+          is_deliverable: true,
+        },
+        {
+          id: "i2",
+          bucket: "deliverables_pages",
+          status: "confirmed",
+          summary: "8 custom pages",
+          source_quote: "8 custom pages",
+          is_deliverable: true,
+        },
+        {
+          id: "i3",
+          bucket: "features",
+          status: "unclear",
+          summary: "Fabricated unclear claim",
+          source_quote: "GraphQL federation",
+        },
+      ],
+      contradictions: [
+        {
+          id: "c1",
+          bucket: "dates_timeline",
+          summary: "Fabricated timeline conflict",
+          quote_a: "quickly",
+          quote_b: "December 2027",
+          question: "When is launch?",
+        },
+      ],
+      missing: [],
+      questions: [],
+    };
+
+    const verified = verifyAuditOutput(text, raw, preScan);
+
+    expect(verified.confirmedItems).toHaveLength(0);
+    expect(verified.unclearItems.some((u) => u.verifiedQuote === "modern")).toBe(
+      true,
+    );
+    const modernItem = verified.unclearItems.find(
+      (u) => u.verifiedQuote === "modern",
+    );
+    expect(modernItem?.span.start).toBe(text.indexOf("modern site"));
+
+    expect(verified.interceptedHallucinations.map((h) => h.action)).toEqual([
+      "downgraded_to_missing",
+      "dropped",
+      "dropped",
+    ]);
+    expect(verified.missingItems.some((m) => m.label === "8 custom pages")).toBe(
+      true,
+    );
+    expect(verified.stats.blockedHallucinationsCount).toBe(3);
+  });
+});
+
+describe("Stage 6: Sweep-Line Interval Merger & Workspace Compiler", () => {
+  it("merges overlapping, nested, duplicate, and out-of-bounds highlight intervals cleanly", () => {
+    const text = "Build a modern website with 40 products ASAP";
+    const spans = mergeHighlightIntervals(text, [
+      { auditId: "c1", kind: "confirmed", span: { start: 0, end: 22 } },
+      { auditId: "u1", kind: "unclear", span: { start: 8, end: 14 } },
+      { auditId: "c2", kind: "confirmed", span: { start: 28, end: 39 } },
+      { auditId: "c3", kind: "confirmed", span: { start: 28, end: 39 } },
+      { auditId: "u2", kind: "unclear", span: { start: 40, end: 999 } },
+    ]);
+
+    expect(spans).toEqual([
+      {
+        id: "hl_1",
+        start: 0,
+        end: 8,
+        kind: "confirmed",
+        quote: "Build a ",
+        linkedAuditIds: ["c1"],
+      },
+      {
+        id: "hl_2",
+        start: 8,
+        end: 14,
+        kind: "unclear",
+        quote: "modern",
+        linkedAuditIds: ["c1", "u1"],
+      },
+      {
+        id: "hl_3",
+        start: 14,
+        end: 22,
+        kind: "confirmed",
+        quote: " website",
+        linkedAuditIds: ["c1"],
+      },
+      {
+        id: "hl_4",
+        start: 28,
+        end: 39,
+        kind: "confirmed",
+        quote: "40 products",
+        linkedAuditIds: ["c2", "c3"],
+      },
+      {
+        id: "hl_5",
+        start: 40,
+        end: 44,
+        kind: "unclear",
+        quote: "ASAP",
+        linkedAuditIds: ["u2"],
+      },
+    ]);
+  });
+
+  it("populates all 6 brief sections, caps questions at 6, and computes readiness monotonically", () => {
+    const norm = normalizeInput("Build a modern website quickly.");
+    const pre = runPreScan(norm.normalizedText);
+    const pb = retrievePlaybook(norm.normalizedText);
+    const { workspace } = runDeterministicAudit(norm, pre, pb);
+
+    expect(workspace.briefSections.map((s) => s.bucket)).toEqual([...BUCKET_KEYS]);
+    for (const section of workspace.briefSections) {
+      expect(section.slots.length).toBeGreaterThanOrEqual(1);
+      for (const slot of section.slots) {
+        expect(slot.value).toBe(DEFAULT_UNRESOLVED_LABEL);
+        expect(slot.provenance).toBe("to_be_confirmed");
+      }
+    }
+
+    expect(workspace.deliverablesChecklist).toHaveLength(0);
+    expect(workspace.clientQuestions.length).toBe(5);
+    expect(workspace.overflowQuestions).toHaveLength(0);
+    expect(workspace.readiness.p0Blockers).toBe(4);
+    expect(workspace.readiness.p1Questions).toBe(1);
+
+    // Simulating resolving every slot & question drives Readiness Score to 100.
+    const fullyResolved = computeReadinessSummary({
+      auditCards: workspace.auditCards,
+      briefSections: workspace.briefSections.map((s) => ({
+        ...s,
+        slots: s.slots.map((slot) => ({
+          ...slot,
+          provenance: "confirmed_edited" as const,
+          value: "User specified requirement",
+        })),
+      })),
+      clientQuestions: workspace.clientQuestions.map((q) => ({
+        ...q,
+        resolved: true,
+      })),
+      overflowQuestions: [],
+    });
+    expect(fullyResolved.score).toBe(100);
+    expect(fullyResolved.p0Blockers).toBe(0);
+  });
+});
+
+describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Crash Fallback", () => {
+  it("achieves 100% quote grounding and 0% unverified checklist leakage across all 15 golden cases", () => {
+    expect(GOLDEN_CASES).toHaveLength(15);
+
+    for (const gc of GOLDEN_CASES) {
+      const norm = normalizeInput(gc.rawText);
+      const preScan = runPreScan(norm.normalizedText);
+      const playbook = retrievePlaybook(norm.normalizedText);
+
+      // 1. Domain playbook & pre-scan checks
+      expect(playbook.selectedDomain, gc.id).toBe(gc.expectedDomain);
+      expect(playbook.tier2Activated, gc.id).toBe(gc.expectedTier2Activated);
+
+      const anchorQuotes = preScan.anchors.map((a) => a.quote);
+      for (const expectedAnchor of gc.expectedAnchorQuotes) {
+        expect(anchorQuotes, `${gc.id} anchor ${expectedAnchor}`).toContain(
+          expectedAnchor,
+        );
+      }
+
+      const smellQuotesLower = preScan.smells.map((s) => s.quote.toLowerCase());
+      for (const expectedSmell of gc.expectedSmellQuotes) {
+        expect(smellQuotesLower, `${gc.id} smell ${expectedSmell}`).toContain(
+          expectedSmell.toLowerCase(),
+        );
+      }
+
+      // 2. Hostile LLM simulation through Stage 5 + Stage 6
+      const verified = verifyAuditOutput(
+        norm.normalizedText,
+        gc.hostileMockLlmOutput,
+        preScan,
+      );
+      const workspace = compileWorkspace(norm.normalizedText, verified, playbook);
+
+      // Every confirmed & unclear item must match verbatim in normalizedText.
+      for (const item of [...verified.confirmedItems, ...verified.unclearItems]) {
+        expect(
+          norm.normalizedText.slice(item.span.start, item.span.end),
+        ).toBe(item.verifiedQuote);
+      }
+
+      // Zero fabricated terms may enter confirmedItems or deliverablesChecklist.
+      const confirmedSerialized = verified.confirmedItems
+        .map((c) => `${c.summary} ${c.verifiedQuote}`.toLowerCase())
+        .join(" ");
+      const checklistSerialized = workspace.deliverablesChecklist
+        .map((c) => `${c.text} ${c.sourceQuote ?? ""}`.toLowerCase())
+        .join(" ");
+
+      for (const forbidden of gc.forbiddenHallucinatedTerms) {
+        expect(confirmedSerialized).not.toContain(forbidden.toLowerCase());
+        expect(checklistSerialized).not.toContain(forbidden.toLowerCase());
+      }
+
+      for (const chk of workspace.deliverablesChecklist) {
+        expect(chk.provenance).toBe("confirmed_quote");
+        expect(chk.span).toBeDefined();
+        expect(
+          norm.normalizedText.slice(chk.span!.start, chk.span!.end),
+        ).toBe(chk.sourceQuote);
+      }
+
+      // Non-overlapping sweep-line highlights invariant
+      for (let i = 0; i < workspace.highlights.length; i += 1) {
+        const hl = workspace.highlights[i]!;
+        expect(norm.normalizedText.slice(hl.start, hl.end)).toBe(hl.quote);
+        if (i > 0) {
+          expect(workspace.highlights[i - 1]!.end).toBeLessThanOrEqual(hl.start);
+        }
+      }
+
+      // Question cap invariant
+      expect(workspace.clientQuestions.length).toBeLessThanOrEqual(
+        MAX_PRIMARY_QUESTIONS,
+      );
+
+      // 3. Deterministic Fallback / Offline Rule Mode across all 15 golden cases
+      const fallback = runDeterministicAudit(norm, preScan, playbook);
+      expect(fallback.verification.interceptedHallucinations).toHaveLength(0);
+      expect(fallback.workspace.briefSections).toHaveLength(6);
+      expect(fallback.workspace.clientQuestions.length).toBeLessThanOrEqual(
+        MAX_PRIMARY_QUESTIONS,
+      );
+      for (const chk of fallback.workspace.deliverablesChecklist) {
+        expect(chk.provenance).toBe("confirmed_quote");
+        expect(
+          norm.normalizedText.slice(chk.span!.start, chk.span!.end),
+        ).toBe(chk.sourceQuote);
+      }
+    }
+  });
+
+  it("handles empty, whitespace-only, and max-length inputs safely without crashing", () => {
+    for (const edgeText of ["", "   \n\n\t  ", "word ".repeat(3000)]) {
+      const norm = normalizeInput(edgeText);
+      const preScan = runPreScan(norm.normalizedText);
+      const playbook = retrievePlaybook(norm.normalizedText);
+      const fallback = runDeterministicAudit(norm, preScan, playbook);
+
+      expect(fallback.workspace.briefSections).toHaveLength(6);
+      expect(fallback.workspace.deliverablesChecklist).toHaveLength(0);
+      expect(fallback.workspace.clientQuestions.length).toBeLessThanOrEqual(
+        MAX_PRIMARY_QUESTIONS,
+      );
+    }
+  });
+});

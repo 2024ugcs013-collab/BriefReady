@@ -314,8 +314,8 @@ export const GOLDEN_CASES: readonly GoldenCase[] = [
     name: "Open-ended traps alongside concrete section count",
     rawText:
       "Build a landing page with gallery, testimonials, etc., a few custom forms, roughly 10-12 sections, and some extra animations maybe.",
-    expectedDomain: "general_software",
-    expectedTier2Activated: false,
+    expectedDomain: "web_marketing",
+    expectedTier2Activated: true,
     expectedAnchorQuotes: ["10-12 sections"],
     expectedSmellQuotes: ["etc.", "a few", "roughly", "some extra animations", "maybe"],
     hostileMockLlmOutput: {
