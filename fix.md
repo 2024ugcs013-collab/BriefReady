@@ -113,3 +113,15 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Updated `verifyAuditOutput` Stage 2 anchor recovery (`src/lib/verifier/quoteVerifier.ts`), `buildFallbackRawAudit` (`src/lib/verifier/fallbackAudit.ts`), and `isDeliverableEligible` (`src/lib/verifier/compileWorkspace.ts`) to all delegate to `isDeliverableBucket(...)`.
   - Added a regression test in `tests/verifier.test.ts` verifying identical `is_deliverable: true` and `deliverablesChecklist` outputs across Stage 5 recovery and fallback mode.
 
+---
+
+## Bug 11 / H2 (High): Pure-Smell Guardrail Bypass on Expanded Phrases & Duplicate LLM Spans
+- **Where:** `src/lib/verifier/quoteVerifier.ts` (`overlapsActivePureSmell`, `hasExactSameSpan`, `verifyAuditOutput`), `tests/verifier.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. `isPureSmellSpan` checked exact start/end equality against `preScan.smells`, so an expanded phrase containing a pure smell (e.g., `"modern website"` when `"modern"` is a `vague_adjective`) bypassed the guardrail, entering `confirmedItems` and `deliverablesChecklist` while `"modern"` stayed in `unclearItems`.
+  2. `pickBestCandidateSpan` only used `occupiedSpans` as a preference score (`+1`), not a deduplication guard; when the LLM emitted two items quoting the single occurrence of `"40 products"`, both verified onto the exact same character span (`DUP_LLM_CONFIRMED: 2`).
+- **Remedy Applied:**
+  - Replaced `isPureSmellSpan` with `overlapsActivePureSmell(span, preScan, dismissedSmellIds)`, downgrading `confirmed` items whenever their verified span overlaps any active non-dismissed pure smell (`vague_adjective`, `elastic_deadline`, `open_ended_trap`), while honoring explicit `dismissed_smell_ids` for literal domain nouns (e.g., `"clean beauty items"`).
+  - Added `hasExactSameSpan` deduplication in `verifyAuditOutput` so duplicate LLM claims targeting an already-verified `[start, end]` span in the same target status list (`confirmedItems` / `unclearItems`) are skipped cleanly without double-counting verification stats.
+  - Added a regression test in `tests/verifier.test.ts` covering expanded smell downgrade, duplicate-span blocking, and dismissed literal-noun preservation.
+

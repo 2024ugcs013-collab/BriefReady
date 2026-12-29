@@ -158,6 +158,74 @@ describe("Stage 5: Quote-Verification Guardrail", () => {
       recoveredWorkspace.deliverablesChecklist.map((c) => c.sourceQuote),
     ).toEqual(["2 contact forms", "3 payment gateways"]);
   });
+
+  it("blocks expanded pure-smell phrases and deduplicates identical-span LLM items while preserving dismissed literal nouns (Bug H2)", () => {
+    const text = "Build a modern website with 40 products and clean beauty items.";
+    const norm = normalizeInput(text);
+    const preScan = runPreScan(norm.normalizedText);
+    const playbook = retrievePlaybook(norm.normalizedText);
+    const cleanSmell = preScan.smells.find(
+      (s) => s.quote.toLowerCase() === "clean",
+    )!;
+
+    const verified = verifyAuditOutput(
+      norm.normalizedText,
+      {
+        items: [
+          {
+            id: "m1",
+            bucket: "deliverables_pages",
+            status: "confirmed",
+            summary: "Modern website",
+            source_quote: "modern website",
+            is_deliverable: true,
+          },
+          {
+            id: "m2",
+            bucket: "deliverables_pages",
+            status: "confirmed",
+            summary: "Catalog A",
+            source_quote: "40 products",
+            is_deliverable: true,
+          },
+          {
+            id: "m3",
+            bucket: "deliverables_pages",
+            status: "confirmed",
+            summary: "Catalog B duplicate",
+            source_quote: "40 products",
+            is_deliverable: true,
+          },
+          {
+            id: "m4",
+            bucket: "deliverables_pages",
+            status: "confirmed",
+            summary: "Clean beauty catalog items",
+            source_quote: "clean beauty items",
+            is_deliverable: false,
+          },
+        ],
+        contradictions: [],
+        missing: [],
+        questions: [],
+        dismissed_smell_ids: [cleanSmell.id],
+      },
+      preScan,
+    );
+
+    expect(verified.confirmedItems.map((i) => i.verifiedQuote)).toEqual([
+      "40 products",
+      "clean beauty items",
+    ]);
+    expect(verified.unclearItems.map((i) => i.verifiedQuote)).toEqual([
+      "modern website",
+    ]);
+
+    const workspace = compileWorkspace(norm.normalizedText, verified, playbook);
+    expect(workspace.deliverablesChecklist.map((c) => c.sourceQuote)).toEqual([
+      "40 products",
+    ]);
+  });
 });
 
 describe("Stage 6: Sweep-Line Interval Merger & Workspace Compiler", () => {

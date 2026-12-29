@@ -251,18 +251,32 @@ export function verifyQuoteAgainstText(
   };
 }
 
-function isPureSmellSpan(span: TextSpan, preScan?: PreScanResult): boolean {
+function overlapsActivePureSmell(
+  span: TextSpan,
+  preScan?: PreScanResult,
+  dismissedSmellIds?: ReadonlySet<string>,
+): boolean {
   if (!preScan) return false;
-  return preScan.smells.some(
-    (smell) =>
-      PURE_SMELL_CATEGORIES.has(smell.category) &&
-      smell.span.start === span.start &&
-      smell.span.end === span.end,
-  );
+  return preScan.smells.some((smell) => {
+    if (!PURE_SMELL_CATEGORIES.has(smell.category)) return false;
+    if (
+      smell.category === "vague_adjective" &&
+      dismissedSmellIds?.has(smell.id)
+    ) {
+      return false;
+    }
+    return spansOverlap(smell.span, span);
+  });
 }
 
 function buildMissingKey(item: Pick<LlmMissingFlag, "bucket" | "label" | "question">): string {
   return `${item.bucket}::${item.label.trim().toLowerCase()}::${item.question.trim().toLowerCase()}`;
+}
+
+function hasExactSameSpan(items: readonly VerifiedItem[], span: TextSpan): boolean {
+  return items.some(
+    (item) => item.span.start === span.start && item.span.end === span.end,
+  );
 }
 
 function hasOverlappingItem(items: readonly VerifiedItem[], span: TextSpan): boolean {
@@ -289,6 +303,7 @@ export function verifyAuditOutput(
   const seenMissingKeys = new Set<string>();
   const interceptedHallucinations: InterceptedHallucination[] = [];
   const occupiedSpans: TextSpan[] = [];
+  const dismissedSmellIds = new Set(rawOutput.dismissed_smell_ids ?? []);
 
   let totalClaimedConfirmed = 0;
   let verifiedExactCount = 0;
@@ -306,10 +321,6 @@ export function verifyAuditOutput(
   }
 
   for (const item of rawOutput.items) {
-    if (item.status === "confirmed") {
-      totalClaimedConfirmed += 1;
-    }
-
     const match = verifyQuoteAgainstText(
       submittedText,
       item.source_quote,
@@ -318,6 +329,9 @@ export function verifyAuditOutput(
     );
 
     if (!match.matched || match.verificationStatus === "rejected" || !match.span) {
+      if (item.status === "confirmed") {
+        totalClaimedConfirmed += 1;
+      }
       const action =
         item.status === "confirmed" && item.summary.trim().length > 0
           ? "downgraded_to_missing"
@@ -348,18 +362,29 @@ export function verifyAuditOutput(
       continue;
     }
 
+    // Prevent pure subjective/elastic/open-ended smell phrases (even when expanded
+    // with adjacent words) from sneaking into Confirmed, while respecting dismissed literal nouns.
+    const effectiveStatus: LlmExtractedItem["status"] =
+      item.status === "confirmed" &&
+      overlapsActivePureSmell(match.span, preScan, dismissedSmellIds)
+        ? "unclear"
+        : item.status;
+
+    const targetList =
+      effectiveStatus === "confirmed" ? confirmedItems : unclearItems;
+    if (hasExactSameSpan(targetList, match.span)) {
+      continue;
+    }
+
+    if (item.status === "confirmed") {
+      totalClaimedConfirmed += 1;
+    }
     occupiedSpans.push(match.span);
     if (match.verificationStatus === "verified_exact") {
       verifiedExactCount += 1;
     } else {
       verifiedNormalizedCount += 1;
     }
-
-    // Prevent pure subjective/elastic/open-ended smell phrases from sneaking into Confirmed.
-    const effectiveStatus: LlmExtractedItem["status"] =
-      item.status === "confirmed" && isPureSmellSpan(match.span, preScan)
-        ? "unclear"
-        : item.status;
 
     const verified: VerifiedItem = {
       ...item,
@@ -438,7 +463,6 @@ export function verifyAuditOutput(
 
   // Guarantee 100% recall on deterministic Stage 2 anchors and smells even if LLM missed them,
   // while respecting explicit Stage 4 literal-noun dismissals on vague adjectives.
-  const dismissedSmellIds = new Set(rawOutput.dismissed_smell_ids ?? []);
   if (preScan) {
     for (const anchor of preScan.anchors) {
       const exactSlice = submittedText.slice(anchor.span.start, anchor.span.end);
