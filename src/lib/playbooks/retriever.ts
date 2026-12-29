@@ -46,13 +46,27 @@ const STRONG_ANCHOR_SIGNALS = new Set<string>([
   "design system",
 ]);
 
+// Unambiguous domain platforms/categories that reliably indicate their domain even solo.
+const DEFINITIVE_SOLO_ANCHORS = new Set<string>([
+  "shopify",
+  "woocommerce",
+  "magento",
+  "ecommerce",
+  "e-commerce",
+]);
+
+const PROXIMITY_SIGNAL_PATTERNS: Readonly<Record<string, string>> = {
+  "online shop": String.raw`online(?:\s+[a-z0-9-]+){0,2}\s+shop`,
+  "online store": String.raw`online(?:\s+[a-z0-9-]+){0,2}\s+store`,
+};
+
 const CLAUSE_NEGATION_CUE_RE =
   /\b(?:no|not|without|never|neither|nor|exclude|excluding|skip|omit|avoid|don't|do\s+not|doesn't|does\s+not|won't|will\s+not|isn't|is\s+not|aren't|are\s+not)\b/i;
 
 const CLAUSE_CONTRAST_BREAK_RE = /\b(?:but|however|instead|just|only)\b/gi;
 
 const SUFFIX_NEGATION_RE =
-  /^\s+(?:is\s+)?(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
+  /^\s+(?:is\s+|are\s+)?(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
 
 const EXPLICIT_NEGATIVE_PHRASE_PREFIX_RE = /^(?:no|not|without)\b/i;
 
@@ -61,6 +75,10 @@ function escapeRegExp(value: string): string {
 }
 
 function buildSignalRegex(signal: string): RegExp {
+  const customPattern = PROXIMITY_SIGNAL_PATTERNS[signal];
+  if (customPattern) {
+    return new RegExp(`(?<!\\w)${customPattern}(?!\\w)`, "gi");
+  }
   const escaped = escapeRegExp(signal).replace(/\\ /g, "\\s+");
   return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "gi");
 }
@@ -141,8 +159,12 @@ function scorePlaybook(text: string, playbook: PlaybookDefinition): DomainScore 
 
   let rawScore = 0;
   let usedFirstAnchor = false;
+  let hasDefinitiveSoloAnchor = false;
 
   for (const signal of matchedSignals) {
+    if (DEFINITIVE_SOLO_ANCHORS.has(signal)) {
+      hasDefinitiveSoloAnchor = true;
+    }
     if (STRONG_ANCHOR_SIGNALS.has(signal) && !usedFirstAnchor) {
       rawScore += 0.5;
       usedFirstAnchor = true;
@@ -176,8 +198,11 @@ function scorePlaybook(text: string, playbook: PlaybookDefinition): DomainScore 
     rawScore = Math.min(rawScore, 0.35);
   }
 
-  // Never allow a single isolated keyword to cross the Tier 2 activation gate.
-  if (matchedSignals.length <= 1) {
+  // Only allow definitive platform/domain anchors (e.g. Shopify, WooCommerce, e-commerce)
+  // to clear the gate solo; generic single keywords stay capped below 0.75.
+  if (matchedSignals.length === 1 && hasDefinitiveSoloAnchor && !explicitRejection && negativeHits === 0) {
+    rawScore = Math.max(rawScore, 0.78);
+  } else if (matchedSignals.length <= 1) {
     rawScore = Math.min(rawScore, 0.55);
   }
 

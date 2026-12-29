@@ -313,23 +313,50 @@ interface SmellRule {
   shouldSkip?: (text: string, span: TextSpan, quote: string) => boolean;
 }
 
-const NEGATION_PREFIX_RE =
-  /\b(?:no|not|without|skip|exclude|excluding|don't\s+need|do\s+not\s+need|won't\s+need|will\s+not\s+need)\s+(?:any\s+)?$/i;
+const CLAUSE_NEGATION_CUE_RE =
+  /\b(?:no|not|without|never|neither|nor|exclude|excluding|skip|omit|avoid|don't|do\s+not|doesn't|does\s+not|won't|will\s+not|isn't|is\s+not|aren't|are\s+not)\b/i;
+
+const CLAUSE_CONTRAST_BREAK_RE = /\b(?:but|however|instead|just|only)\b/gi;
+
+const SUFFIX_NEGATION_RE =
+  /^\s+(?:is\s+|are\s+)?(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
 
 const LITERAL_CLEAN_FOLLOWING_RE =
-  /^\s+(?:water|energy|air|room|rooms|house|homes|office|offices|laundry|car|cars|environment)\b/i;
+  /^\s+(?:up|slate|water|energy|air|room|rooms|house|homes|office|offices|laundry|car|cars|environment)\b/i;
 
-function isNegatedInClause(text: string, start: number): boolean {
-  const lookback = text.slice(Math.max(0, start - 26), start);
-  const lastClauseBreak = Math.max(
+const LITERAL_FAST_FOLLOWING_RE = /^(?:-|\s+)(?:food|track|forward)\b/i;
+
+function isNegatedInClause(text: string, start: number, end: number): boolean {
+  const lookbackStart = Math.max(0, start - 45);
+  const lookback = text.slice(lookbackStart, start);
+  let lastBreak = Math.max(
     lookback.lastIndexOf("\n"),
     lookback.lastIndexOf("."),
     lookback.lastIndexOf(","),
     lookback.lastIndexOf(";"),
+    lookback.lastIndexOf("!"),
+    lookback.lastIndexOf("?"),
   );
-  const clauseSlice =
-    lastClauseBreak >= 0 ? lookback.slice(lastClauseBreak + 1) : lookback;
-  return NEGATION_PREFIX_RE.test(clauseSlice);
+
+  CLAUSE_CONTRAST_BREAK_RE.lastIndex = 0;
+  let contrastMatch: RegExpExecArray | null;
+  while ((contrastMatch = CLAUSE_CONTRAST_BREAK_RE.exec(lookback)) !== null) {
+    const contrastEnd = contrastMatch.index + contrastMatch[0].length;
+    if (contrastEnd > lastBreak) {
+      lastBreak = contrastEnd;
+    }
+  }
+
+  const prefixClause = lastBreak >= 0 ? lookback.slice(lastBreak + 1) : lookback;
+  if (CLAUSE_NEGATION_CUE_RE.test(prefixClause)) {
+    return true;
+  }
+
+  const lookahead = text.slice(end, Math.min(text.length, end + 24));
+  const nextBreak = lookahead.search(/[\n.,;!?]/);
+  const suffixClause = nextBreak >= 0 ? lookahead.slice(0, nextBreak) : lookahead;
+
+  return SUFFIX_NEGATION_RE.test(suffixClause);
 }
 
 function isLiteralCleanContext(text: string, span: TextSpan, quote: string): boolean {
@@ -339,6 +366,14 @@ function isLiteralCleanContext(text: string, span: TextSpan, quote: string): boo
   const before = text.slice(Math.max(0, span.start - 6), span.start);
   const after = text.slice(span.end, Math.min(text.length, span.end + 20));
   return /\bdry\s+$/i.test(before) || LITERAL_CLEAN_FOLLOWING_RE.test(after);
+}
+
+function isLiteralFastCompound(text: string, span: TextSpan, quote: string): boolean {
+  if (!/^fast$/i.test(quote)) {
+    return false;
+  }
+  const after = text.slice(span.end, Math.min(text.length, span.end + 15));
+  return LITERAL_FAST_FOLLOWING_RE.test(after);
 }
 
 const SMELL_RULES: readonly SmellRule[] = [
@@ -358,8 +393,10 @@ const SMELL_RULES: readonly SmellRule[] = [
     bucketHint: "features",
     priority: 4,
     regex:
-      /\b(?:bookings?|appointments?|reservations?|calendar\s+sync|payment\s+gateways?|payments?|checkout|shopping\s+cart|cart|upi|stripe|razorpay|paypal|subscriptions?|invoic(?:e|es|ing)|login|sign[\s-]?up|auth(?:entication)?|user\s+accounts?|roles?\s+and\s+permissions?|role[\s-]?based|dashboards?|admin\s+panel|portal|seo|cms|crm|integrations?|webhooks?|analytics|notifications?|email\s+alerts?|multi[\s-]?language|multilingual|data\s+migration|migration|real[\s-]?time|live\s+chat|chatbot|shipping|tax(?:es|ation)?)\b/gi,
-    shouldSkip: (text, span) => isNegatedInClause(text, span.start),
+      /\b(?:bookings?|appointments?|reservations?|calendar\s+sync|payment\s+gateways?|payments?|checkout|shopping\s+cart|cart|upi|stripe|razorpay|paypal|subscriptions?|invoic(?:e|es|ing)|refunds?|coupons?|(?:discount|promo)\s+codes?|login|social\s+login|google\s+login|otp|sign[\s-]?up|auth(?:entication)?|user\s+accounts?|roles?\s+and\s+permissions?|role[\s-]?based|dashboards?|admin\s+panel|portal|seo|cms|crm|integrations?|webhooks?|analytics|notifications?|email\s+alerts?|multi[\s-]?language|multilingual|data\s+migration|migration|real[\s-]?time|live\s+chat|chatbot|ai|shipping|tax(?:es|ation)?|search\s+(?:and\s+)?filters?|advanced\s+search|filtering|filters?)\b/gi,
+    shouldSkip: (text, span, quote) =>
+      (/^ai$/i.test(quote) && span.start > 0 && text[span.start - 1] === ".") ||
+      isNegatedInClause(text, span.start, span.end),
     buildReason: (quote) =>
       `Hidden-complexity feature ("${quote}") — exact workflows, third-party providers, and edge cases need scoping.`,
     buildQuestion: (quote) =>
@@ -370,7 +407,7 @@ const SMELL_RULES: readonly SmellRule[] = [
     bucketHint: "deliverables_pages",
     priority: 3,
     regex:
-      /\b(?:a\s+few|a\s+couple(?:\s+of)?|several|various|multiple|and\s+more|and\s+so\s+on|things\s+like\s+that|stuff\s+like\s+that|something\s+like\s+that|kind\s+of|sort\s+of|roughly|approximately|maybe|probably|sometime|some\s+(?:[a-z]+\s+)?(?:pages?|screens?|features?|sections?|forms?|items?|products?|photos?|images?|copy|content|changes?|updates?|animations?|integrations?|tools?|things|stuff|more|extras?)|(?:about|around)\s+(?:[$₹€£]?\d+|a\s+(?:few|couple|week|month)))\b|\betc\.?(?=\s|$|[,;)\]])/gi,
+      /\b(?:(?:a\s+)?few|a\s+couple(?:\s+of)?|a\s+lot\s+of|lots\s+of|tons\s+of|several|various|multiple|and\s+more|and\s+so\s+on|things\s+like\s+that|stuff\s+like\s+that|something\s+like\s+that|kind\s+of|sort\s+of|roughly|approximately|maybe|probably|sometime|some\s+(?:[a-z]+\s+)?(?:pages?|screens?|features?|sections?|forms?|items?|products?|photos?|images?|copy|content|changes?|updates?|animations?|integrations?|tools?|things|stuff|more|extras?)|(?:about|around)\s+(?:[$₹€£]?\d+|a\s+(?:few|couple|week|month)))\b|\betc\.?(?=\s|$|[,;)\]])/gi,
     buildReason: (quote) =>
       `Open-ended phrase ("${quote}") leaves deliverable counts or scope boundaries undefined.`,
     buildQuestion: (quote) =>
@@ -381,7 +418,7 @@ const SMELL_RULES: readonly SmellRule[] = [
     bucketHint: "deliverables_pages",
     priority: 2,
     regex:
-      /\b(?:modern|sleek|minimalist|minimal|clean|premium|luxury|high-end|professional|attractive|nice|cool|fresh|stylish|aesthetic)\b/gi,
+      /\b(?:modern|sleek|minimalist|minimal|clean|premium|luxury|high-end|professional|attractive|nice|stylish|aesthetic|good[\s-]?looking|eye[\s-]?catching|classy|elegant|polished)\b/gi,
     shouldSkip: (text, span, quote) => isLiteralCleanContext(text, span, quote),
     buildReason: (quote) =>
       `Subjective visual term ("${quote}") lacks concrete design references or page/layout criteria.`,
@@ -393,7 +430,8 @@ const SMELL_RULES: readonly SmellRule[] = [
     bucketHint: "features",
     priority: 2,
     regex:
-      /\b(?:simple|basic|standard|easy|user-friendly|intuitive|seamless|smooth|lightweight|smart|interactive|fast)\b/gi,
+      /\b(?:simple|basic|standard|easy(?:\s+to\s+use)?|easy-to-use|user-friendly|intuitive|seamless|smooth|lightweight|interactive|scalable|robust|flexible|customizable|dynamic|fast)\b/gi,
+    shouldSkip: (text, span, quote) => isLiteralFastCompound(text, span, quote),
     buildReason: (quote) =>
       `Subjective scope modifier ("${quote}") leaves exact user flows and acceptance criteria open to interpretation.`,
     buildQuestion: (quote) =>

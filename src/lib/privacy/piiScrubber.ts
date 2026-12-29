@@ -11,17 +11,22 @@ interface CandidateMatch {
   originalValue: string;
 }
 
-const EMAIL_RE = /\b[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
+const EMAIL_RE =
+  /(?<![\w.%+$-])[a-zA-Z0-9][a-zA-Z0-9._%+$-]*@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
 
-// Matches explicit http(s)://, www. domains, and bare web domains with common TLDs.
+// Matches explicit http(s)://, www. domains, web-only TLDs, and path-bearing extension TLDs
+// (so design filenames like "logo.ai" or "app.dev" without a URL path are preserved).
 const EXPLICIT_URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
 const WWW_URL_RE = /\bwww\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:\/[^\s<>"'`]*)?/gi;
-const BARE_DOMAIN_URL_RE =
-  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:com|org|net|io|co|in|app|dev|ai|shop|store|uk|us|ca|au|de|me|xyz)(?:\/[^\s<>"'`]*)?/gi;
+const BARE_WEB_TLD_URL_RE =
+  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:com|org|net|co|in|shop|store|uk|us|ca|au|de|xyz)(?:\/[^\s<>"'`]*)?/gi;
+const PATH_EXTENSION_TLD_URL_RE =
+  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:io|app|dev|ai|me)\/[^\s<>"'`]*/gi;
 
-// Matches international (+), area-code parenthesized, separator-grouped, or 10-digit mobile numbers.
+// Matches international (+), parenthesized area code, STD landlines (080-23456789),
+// separator-grouped numbers, 11-digit leading-0 mobiles, or 10-digit mobiles.
 const PHONE_RE =
-  /(?<![\w$₹€£])(?:\+\d{1,3}(?:[\s.-]?\(?\d{2,5}\)?){1,4}|\(\d{2,4}\)[\s.-]?\d{3,4}[\s.-]?\d{4}|\d{3,5}[\s.-]\d{3,5}(?:[\s.-]\d{3,5})?|[6-9]\d{9})(?!\w)/g;
+  /(?<![\w$₹€£#])(?:\+\d{1,3}(?:[\s.-]?\(?\d{2,5}\)?){1,4}|\(\d{2,4}\)[\s.-]?\d{3,4}[\s.-]?\d{4}|0\d{2,4}[\s.-]\d{6,8}|\d{3,5}[\s.-]\d{3,5}(?:[\s.-]\d{3,5})?|0[6-9]\d{9}|[6-9]\d{9})(?!\w)/g;
 
 const KIND_PRIORITY: Record<PiiTokenKind, number> = {
   URL: 3,
@@ -81,7 +86,12 @@ function isLikelyPhoneNumber(rawMatch: string, fullText: string, start: number):
 function collectCandidates(text: string): CandidateMatch[] {
   const candidates: CandidateMatch[] = [];
 
-  for (const regex of [EXPLICIT_URL_RE, WWW_URL_RE, BARE_DOMAIN_URL_RE]) {
+  for (const regex of [
+    EXPLICIT_URL_RE,
+    WWW_URL_RE,
+    BARE_WEB_TLD_URL_RE,
+    PATH_EXTENSION_TLD_URL_RE,
+  ]) {
     regex.lastIndex = 0;
     let match: RegExpExecArray | null;
     while ((match = regex.exec(text)) !== null) {
