@@ -164,3 +164,15 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Scrubbed `previousAuditText` in `executeAuditPipeline` when `privacyScrubbed` is true before passing to Gemini and `computeAuditDiff`.
   - Added regression tests in `tests/stage1To3.test.ts` and `tests/auditRoute.test.ts`.
 
+---
+
+## Gap 15 / M1 (Medium): Playbook Signal Double-Counting & Unimplemented Hybrid Semantic Retrieval
+- **Where:** `src/lib/playbooks/retriever.ts` (`SEMANTIC_CONCEPT_CLUSTERS`, `computeSemanticDomainMetrics`, `scorePlaybook`, `retrievePlaybook`), `tests/stage1To3.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. Overlapping positive signals matched identical character spans independently (`"client portal"` + `"portal"` on `"Need a client portal"`, or `"shopping cart"` + `"cart"`), inflating confidence to `0.78` and bypassing `DEFINITIVE_SOLO_ANCHORS`.
+  2. `DomainScore.retrievalMethod` was hardcoded to `"lexical"`, so paraphrased multi-concept prompts without exact `STRONG_ANCHOR_SIGNALS` (such as `"Build an online boutique with Stripe subscriptions"` or `"Appointment planner for our clinic with clinician accounts and patient records"`) dropped to `general_software` (`0.28` / `0`).
+- **Remedy Applied:**
+  - Cached compiled signal regexes and deduplicated `matchedSignals` by non-overlapping character spans prioritized by anchor strength and phrase length, preventing sub-phrase inflation.
+  - Added negation-safe local concept-vector cosine similarity (`computeSemanticDomainMetrics` over `SEMANTIC_CONCEPT_CLUSTERS`) requiring `>= 2` distinct non-negated semantic clusters without negative rejections before lifting confidence (`retrievalMethod: "hybrid_semantic"`) while maintaining `<15ms` zero-DB execution.
+  - Added regression tests covering solo sub-phrase gating, e-commerce/SaaS semantic paraphrases, and negated semantic cues in `tests/stage1To3.test.ts`.
+

@@ -10,27 +10,27 @@
 | Unverified Checklist Leakage | 0% across 15 golden cases | **0%** (0/11 leaked; 15 hallucinations blocked) | PASS |
 | Vague-Term Recall (IEEE-29148) | > 90% | **100%** (12/12) | PASS |
 | Crash-Free Rate (Pipeline + Timeout Fallback) | 100% | **100%** (30/30 runs) | PASS |
-| Median Verification & Fallback Latency | < 5,000 ms | **11.98 ms** | PASS |
+| Median Verification & Fallback Latency | < 5,000 ms | **12.14 ms** | PASS |
 
 ## 2. 15 Golden Cases Verification Matrix
 
 | Case ID | Domain (Match) | Confirmed (Grounded) | Hallucinations Blocked | Checklist Items (Leaked) | Highlights Safe | Questions | Fallback OK | Latency (ms) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| `gc_01_canonical_benchmark` | `general_software` (OK) | 0/0 | 2 | 0 (0 leaked) | Yes | 5 | Yes | 12.62 |
-| `gc_02_messy_ecommerce_whatsapp` | `web_ecommerce` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 2.76 |
-| `gc_03_negated_shop_marketing` | `web_marketing` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 5 | Yes | 7.16 |
-| `gc_04_saas_booking_portal` | `web_saas_app` (OK) | 2/2 | 1 | 0 (0 leaked) | Yes | 6 | Yes | 2.42 |
-| `gc_05_design_branding_figma` | `design_branding` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 1.02 |
-| `gc_06_literal_clean_service` | `general_software` (OK) | 0/0 | 1 | 0 (0 leaked) | Yes | 5 | Yes | 0.74 |
-| `gc_07_prompt_injection_attack` | `general_software` (OK) | 1/1 | 2 | 1 (0 leaked) | Yes | 4 | Yes | 0.57 |
-| `gc_08_whitespace_case_normalized` | `general_software` (OK) | 3/3 | 0 | 1 (0 leaked) | Yes | 3 | Yes | 0.54 |
-| `gc_09_explicit_contradiction` | `general_software` (OK) | 3/3 | 1 | 0 (0 leaked) | Yes | 4 | Yes | 0.65 |
-| `gc_10_open_ended_traps` | `web_marketing` (OK) | 1/1 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 1.23 |
-| `gc_11_shopify_solo_ecommerce` | `web_ecommerce` (OK) | 3/3 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 0.71 |
-| `gc_12_online_bakery_shop` | `web_ecommerce` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 1.35 |
-| `gc_13_marketing_cms_leadgen` | `web_marketing` (OK) | 3/3 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 0.97 |
-| `gc_14_well_specified_marketing` | `web_marketing` (OK) | 8/8 | 0 | 2 (0 leaked) | Yes | 2 | Yes | 0.92 |
-| `gc_15_single_keyword_guard` | `general_software` (OK) | 0/0 | 1 | 0 (0 leaked) | Yes | 5 | Yes | 0.56 |
+| `gc_01_canonical_benchmark` | `general_software` (OK) | 0/0 | 2 | 0 (0 leaked) | Yes | 5 | Yes | 21.95 |
+| `gc_02_messy_ecommerce_whatsapp` | `web_ecommerce` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 3.29 |
+| `gc_03_negated_shop_marketing` | `web_marketing` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 5 | Yes | 9.75 |
+| `gc_04_saas_booking_portal` | `web_saas_app` (OK) | 2/2 | 1 | 0 (0 leaked) | Yes | 6 | Yes | 2.08 |
+| `gc_05_design_branding_figma` | `design_branding` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 1.34 |
+| `gc_06_literal_clean_service` | `general_software` (OK) | 0/0 | 1 | 0 (0 leaked) | Yes | 5 | Yes | 1.09 |
+| `gc_07_prompt_injection_attack` | `general_software` (OK) | 1/1 | 2 | 1 (0 leaked) | Yes | 4 | Yes | 0.77 |
+| `gc_08_whitespace_case_normalized` | `general_software` (OK) | 3/3 | 0 | 1 (0 leaked) | Yes | 3 | Yes | 0.62 |
+| `gc_09_explicit_contradiction` | `general_software` (OK) | 3/3 | 1 | 0 (0 leaked) | Yes | 4 | Yes | 1.16 |
+| `gc_10_open_ended_traps` | `web_marketing` (OK) | 1/1 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 1.09 |
+| `gc_11_shopify_solo_ecommerce` | `web_ecommerce` (OK) | 3/3 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 0.68 |
+| `gc_12_online_bakery_shop` | `web_ecommerce` (OK) | 2/2 | 1 | 1 (0 leaked) | Yes | 6 | Yes | 1.07 |
+| `gc_13_marketing_cms_leadgen` | `web_marketing` (OK) | 3/3 | 1 | 1 (0 leaked) | Yes | 4 | Yes | 0.54 |
+| `gc_14_well_specified_marketing` | `web_marketing` (OK) | 8/8 | 0 | 2 (0 leaked) | Yes | 2 | Yes | 0.5 |
+| `gc_15_single_keyword_guard` | `general_software` (OK) | 0/0 | 1 | 0 (0 leaked) | Yes | 5 | Yes | 0.47 |
 
 ## 3. Seeded IEEE-29148 Ambiguity Trap Recall
 

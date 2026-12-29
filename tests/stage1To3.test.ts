@@ -241,4 +241,38 @@ describe("Stage 3: 2-Tier Playbooks & Retriever", () => {
     expect(smartPb.selectedDomain).toBe("web_marketing");
     expect(smartPb.tier2Activated).toBe(true);
   });
+
+  it("prevents overlapping substring double-counting and activates hybrid_semantic concept retrieval on paraphrases (Gap M1)", () => {
+    const soloClientPortal = retrievePlaybook("Need a client portal");
+    expect(soloClientPortal.selectedDomain).toBe("general_software");
+    expect(soloClientPortal.tier2Activated).toBe(false);
+    expect(soloClientPortal.domainConfidence).toBeLessThan(
+      PLAYBOOK_CONFIDENCE_THRESHOLD,
+    );
+
+    const ecomParaphrase = retrievePlaybook(
+      "Build an online boutique with Stripe subscriptions",
+    );
+    expect(ecomParaphrase.selectedDomain).toBe("web_ecommerce");
+    expect(ecomParaphrase.tier2Activated).toBe(true);
+    expect(ecomParaphrase.candidateScores[0]?.retrievalMethod).toBe(
+      "hybrid_semantic",
+    );
+    expect(ecomParaphrase.retrievalLatencyMs).toBeLessThan(15);
+
+    const saasParaphrase = retrievePlaybook(
+      "Appointment planner for our clinic with clinician accounts and patient records",
+    );
+    expect(saasParaphrase.selectedDomain).toBe("web_saas_app");
+    expect(saasParaphrase.tier2Activated).toBe(true);
+    expect(saasParaphrase.candidateScores[0]?.retrievalMethod).toBe(
+      "hybrid_semantic",
+    );
+
+    const negatedBoutique = retrievePlaybook(
+      "No online boutique or Stripe checkout — just a brochure webpage with inquiry form and client reviews",
+    );
+    expect(negatedBoutique.selectedDomain).toBe("web_marketing");
+    expect(negatedBoutique.tier2Activated).toBe(true);
+  });
 });
