@@ -172,6 +172,34 @@ describe("Stage 2: preScanner", () => {
 
     expect(detected / traps.length).toBeGreaterThan(0.9);
   });
+
+  it("extracts hyphenated durations/singular categories while guarding negated anchors, long negation lists, suffix negations, and dry-clean (Bug M2)", () => {
+    const anchorInput =
+      "Deliver in a 2-week timeline or 5-day sprint with 1 category and no more than 4 pages; ignore 6 sections; no 5 pages; never 3 months; do not exceed $1,500.";
+    expect(scanHardFactAnchors(anchorInput).map((a) => a.quote)).toEqual([
+      "2-week",
+      "5-day",
+      "1 category",
+      "4 pages",
+      "$1,500",
+    ]);
+
+    expect(scanAmbiguitySmells("Booking and payment are not needed.")).toHaveLength(0);
+    expect(
+      scanAmbiguitySmells("Booking is needed but payment is not needed.").map(
+        (s) => s.quote,
+      ),
+    ).toEqual(["Booking"]);
+    expect(
+      scanAmbiguitySmells(
+        "We do not want user accounts, email alerts, notifications, or calendar sync.",
+      ),
+    ).toHaveLength(0);
+    expect(
+      scanAmbiguitySmells("We do NOT want any just basic login."),
+    ).toHaveLength(0);
+    expect(scanAmbiguitySmells("Dry-clean only service.")).toHaveLength(0);
+  });
 });
 
 describe("Stage 3: 2-Tier Playbooks & Retriever", () => {

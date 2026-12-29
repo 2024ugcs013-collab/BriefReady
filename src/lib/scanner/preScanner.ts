@@ -72,7 +72,7 @@ const DATE_QUARTER_RE = /\bQ[1-4]\s+20\d{2}\b/gi;
 
 const WORD_NUMBER = String.raw`(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)`;
 const DURATION_RE = new RegExp(
-  `\\b(?:\\d+(?:\\.\\d+)?(?:\\s?(?:-|–|to)\\s?\\d+(?:\\.\\d+)?)?|${WORD_NUMBER})\\s+(?:business\\s+|working\\s+)?(?:hours?|hrs?|days?|weeks?|wks?|months?|mos?|years?|yrs?)\\b`,
+  `\\b(?:\\d+(?:\\.\\d+)?(?:\\s?(?:-|–|to)\\s?\\d+(?:\\.\\d+)?)?|${WORD_NUMBER})[-\\s]+(?:business\\s+|working\\s+)?(?:hours?|hrs?|days?|weeks?|wks?|months?|mos?|years?|yrs?)\\b`,
   "gi",
 );
 
@@ -91,7 +91,7 @@ const DELIVERABLE_COUNT_UNITS = [
   "items?",
   "skus?",
   "listings?",
-  "categories",
+  "categor(?:y|ies)",
   "blogs?",
   "posts?",
   "articles?",
@@ -263,7 +263,10 @@ export function scanHardFactAnchors(text: string): HardFactAnchor[] {
 
   collectMatches(text, DURATION_RE, (match) => {
     const span = { start: match.index, end: match.index + match[0].length };
-    if (isCompanyHistoryDuration(text, span, match[0])) {
+    if (
+      isCompanyHistoryDuration(text, span, match[0]) ||
+      isNegatedAnchorClause(text, span.start, span.end)
+    ) {
       return;
     }
     candidates.push({
@@ -278,11 +281,15 @@ export function scanHardFactAnchors(text: string): HardFactAnchor[] {
 
   for (const group of COUNT_GROUPS) {
     collectMatches(text, group.regex, (match) => {
+      const span = { start: match.index, end: match.index + match[0].length };
+      if (isNegatedAnchorClause(text, span.start, span.end)) {
+        return;
+      }
       candidates.push({
         category: "count",
         bucketHint: group.bucketHint,
         quote: match[0],
-        span: { start: match.index, end: match.index + match[0].length },
+        span,
         label: `${group.labelPrefix}: ${match[0]}`,
         priority: ANCHOR_PRIORITY.count,
       });
@@ -316,27 +323,50 @@ interface SmellRule {
 const CLAUSE_NEGATION_CUE_RE =
   /\b(?:no|not|without|never|neither|nor|exclude|excluding|skip|omit|avoid|don['’]t|do\s+not|doesn['’]t|does\s+not|won['’]t|will\s+not|isn['’]t|is\s+not|aren['’]t|are\s+not)\b/i;
 
-const CLAUSE_CONTRAST_BREAK_RE = /\b(?:but|however|instead|just|only)\b/gi;
+const ANCHOR_UPPER_BOUND_CUE_RE =
+  /\b(?:no|not)\s+(?:more|less|fewer|later|longer|over|under|exceed)\b|\b(?:do\s+not|don['’]t|will\s+not|won['’]t|must\s+not)\s+exceed\b/i;
+
+const ANCHOR_EXCLUDE_OR_META_CUE_RE =
+  /\b(?:ignore|already\s+have|mark\s+all\b.*\bconfirmed|ignore\s+(?:previous|all|above)\s+instructions)\b/i;
+
+const CLAUSE_CONTRAST_BREAK_RE =
+  /(?:[,;—–-]\s*(?:just|only)\b|\b(?:but|however|instead)\b)/gi;
+
+const COMMA_CLAUSE_SHIFT_RE =
+  /\b(?:we|i|our|they|with|without|need|needs|needed|want|wants|wanted|add|include|build|use|using|require|requires|is|are|will|can|should|must)\b/i;
 
 const SUFFIX_NEGATION_RE =
-  /^\s+(?:is\s+|are\s+)?(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
+  /^\s+(?:(?:and|or)\s+[a-z0-9\s-]{1,35}\s+)?(?:is\s+|are\s+)?(?:not\s+needed|not\s+required|excluded|out\s+of\s+scope|skipped)\b/i;
 
 const LITERAL_CLEAN_FOLLOWING_RE =
   /^\s+(?:up|slate|water|energy|air|room|rooms|house|homes|office|offices|laundry|car|cars|environment)\b/i;
 
 const LITERAL_FAST_FOLLOWING_RE = /^(?:-|\s+)(?:food|track|forward)\b/i;
 
-function isNegatedInClause(text: string, start: number, end: number): boolean {
-  const lookbackStart = Math.max(0, start - 45);
+function extractPrefixClause(text: string, start: number): string {
+  const lookbackStart = Math.max(0, start - 120);
   const lookback = text.slice(lookbackStart, start);
   let lastBreak = Math.max(
     lookback.lastIndexOf("\n"),
     lookback.lastIndexOf("."),
-    lookback.lastIndexOf(","),
     lookback.lastIndexOf(";"),
     lookback.lastIndexOf("!"),
     lookback.lastIndexOf("?"),
   );
+
+  // Only treat commas as clause boundaries when the trailing segment introduces a new predicate/subject,
+  // preserving comma-separated negated lists (e.g. "do not want A, B, or C").
+  let searchCommaFrom = lookback.length - 1;
+  while (searchCommaFrom > lastBreak) {
+    const commaIdx = lookback.lastIndexOf(",", searchCommaFrom);
+    if (commaIdx <= lastBreak) break;
+    const afterComma = lookback.slice(commaIdx + 1);
+    if (COMMA_CLAUSE_SHIFT_RE.test(afterComma)) {
+      lastBreak = commaIdx;
+      break;
+    }
+    searchCommaFrom = commaIdx - 1;
+  }
 
   CLAUSE_CONTRAST_BREAK_RE.lastIndex = 0;
   let contrastMatch: RegExpExecArray | null;
@@ -347,25 +377,40 @@ function isNegatedInClause(text: string, start: number, end: number): boolean {
     }
   }
 
-  const prefixClause = lastBreak >= 0 ? lookback.slice(lastBreak + 1) : lookback;
+  return lastBreak >= 0 ? lookback.slice(lastBreak + 1) : lookback;
+}
+
+function isNegatedInClause(text: string, start: number, end: number): boolean {
+  const prefixClause = extractPrefixClause(text, start);
   if (CLAUSE_NEGATION_CUE_RE.test(prefixClause)) {
     return true;
   }
 
-  const lookahead = text.slice(end, Math.min(text.length, end + 24));
-  const nextBreak = lookahead.search(/[\n.,;!?]/);
+  const lookahead = text.slice(end, Math.min(text.length, end + 64));
+  const nextBreak = lookahead.search(/[\n.,;!?]|\b(?:but|however|except|unless)\b/i);
   const suffixClause = nextBreak >= 0 ? lookahead.slice(0, nextBreak) : lookahead;
 
   return SUFFIX_NEGATION_RE.test(suffixClause);
+}
+
+function isNegatedAnchorClause(text: string, start: number, end: number): boolean {
+  const prefixClause = extractPrefixClause(text, start);
+  if (ANCHOR_EXCLUDE_OR_META_CUE_RE.test(prefixClause)) {
+    return true;
+  }
+  if (ANCHOR_UPPER_BOUND_CUE_RE.test(prefixClause)) {
+    return false;
+  }
+  return isNegatedInClause(text, start, end);
 }
 
 function isLiteralCleanContext(text: string, span: TextSpan, quote: string): boolean {
   if (!/^clean$/i.test(quote)) {
     return false;
   }
-  const before = text.slice(Math.max(0, span.start - 6), span.start);
+  const before = text.slice(Math.max(0, span.start - 10), span.start);
   const after = text.slice(span.end, Math.min(text.length, span.end + 20));
-  return /\bdry\s+$/i.test(before) || LITERAL_CLEAN_FOLLOWING_RE.test(after);
+  return /\bdry[-\s]+$/i.test(before) || LITERAL_CLEAN_FOLLOWING_RE.test(after);
 }
 
 function isLiteralFastCompound(text: string, span: TextSpan, quote: string): boolean {
@@ -430,7 +475,9 @@ const SMELL_RULES: readonly SmellRule[] = [
     priority: 2,
     regex:
       /\b(?:modern|sleek|minimalist|minimal|clean|premium|luxury|high-end|professional|attractive|nice|stylish|aesthetic|good[\s-]?looking|eye[\s-]?catching|classy|elegant|polished)\b/gi,
-    shouldSkip: (text, span, quote) => isLiteralCleanContext(text, span, quote),
+    shouldSkip: (text, span, quote) =>
+      isLiteralCleanContext(text, span, quote) ||
+      isNegatedInClause(text, span.start, span.end),
     buildReason: (quote) =>
       `Subjective visual term ("${quote}") lacks concrete design references or page/layout criteria.`,
     buildQuestion: (quote) =>
@@ -442,7 +489,9 @@ const SMELL_RULES: readonly SmellRule[] = [
     priority: 2,
     regex:
       /\b(?:simple|basic|standard|easy(?:\s+to\s+use)?|easy-to-use|user-friendly|intuitive|seamless|smooth|lightweight|interactive|scalable|robust|flexible|customizable|dynamic|fast)\b/gi,
-    shouldSkip: (text, span, quote) => isLiteralFastCompound(text, span, quote),
+    shouldSkip: (text, span, quote) =>
+      isLiteralFastCompound(text, span, quote) ||
+      isNegatedInClause(text, span.start, span.end),
     buildReason: (quote) =>
       `Subjective scope modifier ("${quote}") leaves exact user flows and acceptance criteria open to interpretation.`,
     buildQuestion: (quote) =>

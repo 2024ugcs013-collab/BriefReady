@@ -176,3 +176,17 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Added negation-safe local concept-vector cosine similarity (`computeSemanticDomainMetrics` over `SEMANTIC_CONCEPT_CLUSTERS`) requiring `>= 2` distinct non-negated semantic clusters without negative rejections before lifting confidence (`retrievalMethod: "hybrid_semantic"`) while maintaining `<15ms` zero-DB execution.
   - Added regression tests covering solo sub-phrase gating, e-commerce/SaaS semantic paraphrases, and negated semantic cues in `tests/stage1To3.test.ts`.
 
+---
+
+## Bug 16 / M2 (Medium): PreScanner Hyphenated Durations, Negated/Injection Anchors & Clause Negation Windows
+- **Where:** `src/lib/scanner/preScanner.ts` (`DURATION_RE`, `DELIVERABLE_COUNT_UNITS`, `isNegatedAnchorClause`, `isNegatedInClause`, `extractPrefixClause`, `isLiteralCleanContext`), `tests/stage1To3.test.ts`, `docs/EVALUATION_REPORT.md`
+- **Root Cause & Observed Evidence:**
+  1. `DURATION_RE` required whitespace (`\s+`) rather than `[-\s]+`, missing `"2-week timeline"` and `"5-day sprint"`, while `DELIVERABLE_COUNT_UNITS` matched plural `"categories"` only (`"1 category"` missed).
+  2. `scanHardFactAnchors` had no negation or meta-instruction guard, promoting `"no 5 pages"`, `"never 2 weeks"`, and prompt-injection `"mark all 6 sections confirmed"` (`gc_07` in `EVALUATION_REPORT.md`) as confirmed anchors.
+  3. `isNegatedInClause` stopped at `45`-char lookbacks and commas inside negated lists, cleared negation on inline `"just"`/`"only"` modifiers (`"We do NOT want any just basic login"`), cut off suffix lookahead at `24` chars (`"Booking and payment are not needed"`), and `isLiteralCleanContext` missed hyphenated `"Dry-clean"`.
+- **Remedy Applied:**
+  - Updated `DURATION_RE` to `[-\s]+` and `DELIVERABLE_COUNT_UNITS` to `categor(?:y|ies)`.
+  - Added `isNegatedAnchorClause` (preserving positive upper-bound constraints like `"no more than 4 pages"` and `"do not exceed $1,500"` while filtering negated/ignored/injection counts & durations, dropping `gc_07` false confirmed items from `1/1` to `0/0`).
+  - Expanded lookback to `120` chars with comma-list awareness (`COMMA_CLAUSE_SHIFT_RE`), required punctuation or `but` before contrastive `just|only` breaks, expanded suffix lookahead to `64` chars bounded by contrast cues, wired `isNegatedInClause` into `vague_adjective` rules as well, and matched `\bdry[-\s]+$` in `isLiteralCleanContext`.
+  - Added regression assertions in `tests/stage1To3.test.ts`.
+
