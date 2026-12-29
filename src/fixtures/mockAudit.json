@@ -95,26 +95,26 @@
       {
         "id": "smell_6",
         "category": "hidden_complexity",
-        "bucketHint": "features",
+        "bucketHint": "constraints",
         "quote": "shipping",
         "span": {
           "start": 120,
           "end": 128
         },
-        "reason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping.",
-        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"shipping\"?"
+        "reason": "Hidden-complexity constraint (\"shipping\") — exact rules, third-party carriers, and regional requirements need scoping.",
+        "suggestedQuestion": "What exact rules, third-party providers, or constraints apply for \"shipping\"?"
       },
       {
         "id": "smell_7",
         "category": "hidden_complexity",
-        "bucketHint": "features",
+        "bucketHint": "constraints",
         "quote": "tax",
         "span": {
           "start": 133,
           "end": 136
         },
-        "reason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping.",
-        "suggestedQuestion": "What exact functionality and third-party tools do you expect for \"tax\"?"
+        "reason": "Hidden-complexity constraint (\"tax\") — exact rules, third-party carriers, and regional requirements need scoping.",
+        "suggestedQuestion": "What exact rules, third-party providers, or constraints apply for \"tax\"?"
       }
     ],
     "stats": {
@@ -267,7 +267,7 @@
         "retrievalMethod": "lexical"
       }
     ],
-    "retrievalLatencyMs": 0.34
+    "retrievalLatencyMs": 2.38
   },
   "verification": {
     "confirmedItems": [
@@ -313,7 +313,7 @@
           "start": 157,
           "end": 167
         },
-        "verificationStatus": "verified_normalized",
+        "verificationStatus": "verified_exact",
         "origin": "llm"
       }
     ],
@@ -380,7 +380,7 @@
       },
       {
         "id": "verified_smell_6",
-        "bucket": "features",
+        "bucket": "constraints",
         "status": "unclear",
         "summary": "Clarify \"shipping\"",
         "source_quote": "shipping",
@@ -391,11 +391,11 @@
         },
         "verificationStatus": "verified_exact",
         "origin": "prescan_smell",
-        "risk_reason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping."
+        "risk_reason": "Hidden-complexity constraint (\"shipping\") — exact rules, third-party carriers, and regional requirements need scoping."
       },
       {
         "id": "verified_smell_7",
-        "bucket": "features",
+        "bucket": "constraints",
         "status": "unclear",
         "summary": "Clarify \"tax\"",
         "source_quote": "tax",
@@ -406,7 +406,7 @@
         },
         "verificationStatus": "verified_exact",
         "origin": "prescan_smell",
-        "risk_reason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping."
+        "risk_reason": "Hidden-complexity constraint (\"tax\") — exact rules, third-party carriers, and regional requirements need scoping."
       }
     ],
     "contradictions": [],
@@ -434,8 +434,8 @@
     ],
     "stats": {
       "totalClaimedConfirmed": 4,
-      "verifiedExactCount": 4,
-      "verifiedNormalizedCount": 1,
+      "verifiedExactCount": 5,
+      "verifiedNormalizedCount": 0,
       "blockedHallucinationsCount": 1
     }
   },
@@ -573,7 +573,7 @@
           "start": 157,
           "end": 167
         },
-        "verificationStatus": "verified_normalized",
+        "verificationStatus": "verified_exact",
         "isDeliverable": false
       },
       {
@@ -644,7 +644,7 @@
         "id": "audit_unclear_8",
         "status": "unclear",
         "provenance": "to_be_confirmed",
-        "bucket": "features",
+        "bucket": "constraints",
         "title": "Clarify \"shipping\"",
         "quote": "shipping",
         "span": {
@@ -652,15 +652,15 @@
           "end": 128
         },
         "verificationStatus": "verified_exact",
-        "riskReason": "Hidden-complexity feature (\"shipping\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "riskReason": "Hidden-complexity constraint (\"shipping\") — exact rules, third-party carriers, and regional requirements need scoping.",
         "isDeliverable": false,
-        "linkedQuestionId": "q_2"
+        "linkedQuestionId": "q_5"
       },
       {
         "id": "audit_unclear_9",
         "status": "unclear",
         "provenance": "to_be_confirmed",
-        "bucket": "features",
+        "bucket": "constraints",
         "title": "Clarify \"tax\"",
         "quote": "tax",
         "span": {
@@ -668,9 +668,9 @@
           "end": 136
         },
         "verificationStatus": "verified_exact",
-        "riskReason": "Hidden-complexity feature (\"tax\") — exact workflows, third-party providers, and edge cases need scoping.",
+        "riskReason": "Hidden-complexity constraint (\"tax\") — exact rules, third-party carriers, and regional requirements need scoping.",
         "isDeliverable": false,
-        "linkedQuestionId": "q_2"
+        "linkedQuestionId": "q_5"
       },
       {
         "id": "audit_missing_10",
@@ -791,6 +791,31 @@
             "linkedAuditId": "audit_unclear_6",
             "linkedQuestionId": "q_1",
             "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_unclear_7",
+            "bucket": "deliverables_pages",
+            "label": "Clarify \"maybe\"",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "maybe",
+            "span": {
+              "start": 114,
+              "end": 119
+            },
+            "linkedAuditId": "audit_unclear_7",
+            "linkedQuestionId": "q_1",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_missing_14",
+            "bucket": "deliverables_pages",
+            "label": "Deliverables & Pages",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_14",
+            "linkedQuestionId": "q_1",
+            "isDeliverable": false
           }
         ]
       },
@@ -813,6 +838,16 @@
             "linkedAuditId": "audit_unclear_4",
             "linkedQuestionId": "q_2",
             "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_missing_11",
+            "bucket": "features",
+            "label": "Payment Gateways & Checkout",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_11",
+            "linkedQuestionId": "q_2",
+            "isDeliverable": false
           }
         ]
       },
@@ -833,6 +868,36 @@
               "end": 167
             },
             "linkedAuditId": "audit_confirmed_3",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_unclear_8",
+            "bucket": "constraints",
+            "label": "Clarify \"shipping\"",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "shipping",
+            "span": {
+              "start": 120,
+              "end": 128
+            },
+            "linkedAuditId": "audit_unclear_8",
+            "linkedQuestionId": "q_5",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_unclear_9",
+            "bucket": "constraints",
+            "label": "Clarify \"tax\"",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "sourceQuote": "tax",
+            "span": {
+              "start": 133,
+              "end": 136
+            },
+            "linkedAuditId": "audit_unclear_9",
+            "linkedQuestionId": "q_5",
             "isDeliverable": false
           },
           {
@@ -874,6 +939,16 @@
               "end": 44
             },
             "linkedAuditId": "audit_unclear_5",
+            "linkedQuestionId": "q_3",
+            "isDeliverable": false
+          },
+          {
+            "id": "slot_audit_missing_15",
+            "bucket": "dates_timeline",
+            "label": "Target Deadline & Milestones",
+            "value": "To be confirmed",
+            "provenance": "to_be_confirmed",
+            "linkedAuditId": "audit_missing_15",
             "linkedQuestionId": "q_3",
             "isDeliverable": false
           }
@@ -964,9 +1039,7 @@
         "rationale": "Domain playbook (web_ecommerce) requires confirmation for payment gateways & checkout.",
         "linkedAuditIds": [
           "audit_missing_11",
-          "audit_unclear_4",
-          "audit_unclear_8",
-          "audit_unclear_9"
+          "audit_unclear_4"
         ],
         "resolved": false
       },
@@ -1000,7 +1073,9 @@
         "question": "What shipping rules (flat rate, weight/pin-code slabs, courier partner like Shiprocket) and tax/GST invoice rules apply?",
         "rationale": "Domain playbook (web_ecommerce) requires confirmation for shipping & tax rules.",
         "linkedAuditIds": [
-          "audit_missing_12"
+          "audit_missing_12",
+          "audit_unclear_8",
+          "audit_unclear_9"
         ],
         "resolved": false
       },
@@ -1030,13 +1105,13 @@
       }
     ],
     "readiness": {
-      "score": 27,
+      "score": 18,
       "p0Blockers": 5,
       "p1Questions": 2,
       "confirmedCount": 3,
       "unclearCount": 6,
       "missingCount": 7,
-      "totalSlots": 10,
+      "totalSlots": 16,
       "resolvedSlots": 3
     }
   },

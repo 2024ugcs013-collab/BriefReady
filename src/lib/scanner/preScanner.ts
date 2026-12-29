@@ -393,7 +393,7 @@ const SMELL_RULES: readonly SmellRule[] = [
     bucketHint: "features",
     priority: 4,
     regex:
-      /\b(?:bookings?|appointments?|reservations?|calendar\s+sync|payment\s+gateways?|payments?|checkout|shopping\s+cart|cart|upi|stripe|razorpay|paypal|subscriptions?|invoic(?:e|es|ing)|refunds?|coupons?|(?:discount|promo)\s+codes?|login|social\s+login|google\s+login|otp|sign[\s-]?up|auth(?:entication)?|user\s+accounts?|roles?\s+and\s+permissions?|role[\s-]?based|dashboards?|admin\s+panel|portal|seo|cms|crm|integrations?|webhooks?|analytics|notifications?|email\s+alerts?|multi[\s-]?language|multilingual|data\s+migration|migration|real[\s-]?time|live\s+chat|chatbot|ai|shipping|tax(?:es|ation)?|search\s+(?:and\s+)?filters?|advanced\s+search|filtering|filters?)\b/gi,
+      /\b(?:bookings?|appointments?|reservations?|calendar\s+sync|payment\s+gateways?|payments?|checkout|shopping\s+cart|cart|upi|stripe|razorpay|paypal|subscriptions?|invoic(?:e|es|ing)|refunds?|coupons?|(?:discount|promo)\s+codes?|login|social\s+login|google\s+login|otp|sign[\s-]?up|auth(?:entication)?|user\s+accounts?|roles?\s+and\s+permissions?|role[\s-]?based|dashboards?|admin\s+panel|portal|seo|cms|crm|integrations?|webhooks?|analytics|notifications?|email\s+alerts?|multi[\s-]?language|multilingual|data\s+migration|migration|real[\s-]?time|live\s+chat|chatbot|ai|search\s+(?:and\s+)?filters?|advanced\s+search|filtering|filters?)\b/gi,
     shouldSkip: (text, span, quote) =>
       (/^ai$/i.test(quote) && span.start > 0 && text[span.start - 1] === ".") ||
       isNegatedInClause(text, span.start, span.end),
@@ -401,6 +401,17 @@ const SMELL_RULES: readonly SmellRule[] = [
       `Hidden-complexity feature ("${quote}") — exact workflows, third-party providers, and edge cases need scoping.`,
     buildQuestion: (quote) =>
       `What exact functionality and third-party tools do you expect for "${quote}"?`,
+  },
+  {
+    category: "hidden_complexity",
+    bucketHint: "constraints",
+    priority: 4,
+    regex: /\b(?:shipping|tax(?:es|ation)?)\b/gi,
+    shouldSkip: (text, span) => isNegatedInClause(text, span.start, span.end),
+    buildReason: (quote) =>
+      `Hidden-complexity constraint ("${quote}") — exact rules, third-party carriers, and regional requirements need scoping.`,
+    buildQuestion: (quote) =>
+      `What exact rules, third-party providers, or constraints apply for "${quote}"?`,
   },
   {
     category: "open_ended_trap",

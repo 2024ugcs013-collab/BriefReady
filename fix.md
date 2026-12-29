@@ -132,6 +132,19 @@ The following issues were found during a cross-stage deep dive across Steps 0–
 - **Root Cause & Observed Evidence:**
   `buildBriefSections` tracked a per-bucket `seenQuestionLinks` set and skipped any `unresolvedCards` entry whose `linkedQuestionId` had already been emitted. When multiple unclear smells and missing pillars merged onto a single question (such as `"premium"`, `"maybe"`, and `"Deliverables & Pages"` sharing `q_1` in `deliverables_pages`, or `"UPI"`, `"shipping"`, and `"tax"` sharing `q_2` in `features`), sibling gaps vanished from Tab 2 (`Editable Brief`) and allowed `resolvedSlots === totalSlots` to reach `100%` prematurely.
 - **Remedy Applied:**
-  - Removed the `seenQuestionLinks` filter in `buildBriefSections` so every unresolved `ScopeAuditCard` (`unclear`, `contradiction`, and `missing`) maps 1-to-1 to a `to_be_confirmed` `BriefSlot` while still preserving its `linkedQuestionId`. *(Note: `src/fixtures/mockAudit.json` will be regenerated once the companion H4 question-routing fix lands.)*
+  - Removed the `seenQuestionLinks` filter in `buildBriefSections` so every unresolved `ScopeAuditCard` (`unclear`, `contradiction`, and `missing`) maps 1-to-1 to a `to_be_confirmed` `BriefSlot` while still preserving its `linkedQuestionId`. *(Updated `src/fixtures/mockAudit.json` together with Bug H4 below.)*
   - Added a regression test in `tests/verifier.test.ts` confirming all unresolved cards sharing a `linkedQuestionId` remain represented in `briefSections`.
+
+---
+
+## Bug 13 / H4 (High): `shipping`/`tax` Bucket Mismatch, Catch-All Question Mis-Merging & Pillar Overwrite
+- **Where:** `src/lib/scanner/preScanner.ts` (`SMELL_RULES`), `src/lib/verifier/compileWorkspace.ts` (`buildGapMergedQuestions`, `compileWorkspace`), `src/fixtures/mockAudit.json`, `tests/verifier.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. `preScanner.ts` mapped `shipping` and `tax(?:es|ation)?` under `bucketHint: "features"`, whereas `ecom_shipping_tax` (`Shipping & Tax Rules`) lives under `bucket: "constraints"`. Consequently, `"shipping"` and `"tax"` in `mockAudit.json` attached to `q_2` (`Payment Gateways`, `features`) instead of `q_5` (`Shipping & Tax Rules`, `constraints`).
+  2. In `buildGapMergedQuestions`, any unmatched `unclear` smell blindly fell back to the first `P0` candidate in the same bucket (attaching SaaS workflow terms like `"notifications"` / `"calendar sync"` onto `saas_roles_auth` instead of `saas_workflow_depth`, and swallowing unrelated terms like `"live chat"`), while template words (`"could ... specifically means features functionality"`) caused unrelated `unclear` items (`"dashboard"` vs `"live chat"`) to merge at Jaccard `>= 0.4`.
+  3. Any absorbed `llm_draft` longer than 15 characters overwrote curated `UniversalPillar` / `DomainProbe` questions.
+- **Remedy Applied:**
+  - Split `shipping|tax(?:es|ation)?` in `preScanner.ts` into a dedicated `hidden_complexity` rule with `bucketHint: "constraints"`.
+  - Updated `buildGapMergedQuestions` (`compileWorkspace.ts`) to receive `playbook` probe keywords, match `unclear` quote tokens/phrases against probe labels, questions, and `checkKeywords` (without colliding distinct `pillarOrProbeId` flags or matching boilerplate question templates across two `unclear` cards), restrict catch-all merges strictly to broad catch-alls (`contradiction` or `pillar_*` Universal Pillars), and prevent `llm_draft` questions from overwriting curated `pillarOrProbeId` questions.
+  - Added regression assertions in `tests/verifier.test.ts` and regenerated `src/fixtures/mockAudit.json` so all 16 slots and `shipping`/`tax` → `q_5` (`constraints`) match the fixed pipeline.
 

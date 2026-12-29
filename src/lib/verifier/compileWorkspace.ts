@@ -226,6 +226,7 @@ const STOP_WORDS = new Set([
   "need",
   "needed",
   "exact",
+  "clarify",
 ]);
 
 function tokenizeMeaningfulWords(text: string): Set<string> {
@@ -373,6 +374,12 @@ function collectMissingFlags(
   return flags;
 }
 
+function containsWholePhrase(haystack: string, phrase: string): boolean {
+  if (!haystack || phrase.length < 3) return false;
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?<!\\w)${escaped}(?!\\w)`, "i").test(haystack);
+}
+
 interface DraftQuestionCandidate {
   bucket: BucketKey;
   priority: QuestionPriority;
@@ -381,6 +388,10 @@ interface DraftQuestionCandidate {
   linkedAuditIds: string[];
   pillarOrProbeId?: string;
   sourceKind: "contradiction" | "missing" | "llm_draft" | "unclear";
+  topicCorpus: string;
+  topicTokens: Set<string>;
+  matchPhrase?: string;
+  isBroadCatchAll: boolean;
 }
 
 function buildGapMergedQuestions(
@@ -388,14 +399,19 @@ function buildGapMergedQuestions(
   verified: VerifiedAuditResult,
   missingFlags: readonly LlmMissingFlag[],
   rawToAuditId: ReadonlyMap<string, string>,
+  playbook: PlaybookRetrievalResult,
 ): {
   primary: ClientQuestion[];
   overflow: ClientQuestion[];
 } {
   const candidates: DraftQuestionCandidate[] = [];
+  const probeById = new Map<string, DomainProbe>(
+    playbook.domainProbes.map((probe) => [probe.id, probe]),
+  );
 
   for (const contradiction of verified.contradictions) {
     const auditId = rawToAuditId.get(contradiction.id) ?? contradiction.id;
+    const corpus = `${contradiction.summary} ${contradiction.question}`.toLowerCase();
     candidates.push({
       bucket: contradiction.bucket,
       priority: "P0",
@@ -403,6 +419,9 @@ function buildGapMergedQuestions(
       rationale: contradiction.summary,
       linkedAuditIds: [auditId],
       sourceKind: "contradiction",
+      topicCorpus: corpus,
+      topicTokens: tokenizeMeaningfulWords(corpus),
+      isBroadCatchAll: true,
     });
   }
 
@@ -410,6 +429,16 @@ function buildGapMergedQuestions(
     if (flag.id.startsWith("downgraded_") || !flag.question.trim()) continue;
     const auditId = rawToAuditId.get(flag.id);
     if (!auditId) continue;
+    const probe = flag.pillar_or_probe_id
+      ? probeById.get(flag.pillar_or_probe_id)
+      : undefined;
+    const corpus = [
+      flag.label,
+      flag.question,
+      ...(probe ? probe.checkKeywords : []),
+    ]
+      .join(" ")
+      .toLowerCase();
     candidates.push({
       bucket: flag.bucket,
       priority: flag.priority,
@@ -418,6 +447,11 @@ function buildGapMergedQuestions(
       linkedAuditIds: [auditId],
       pillarOrProbeId: flag.pillar_or_probe_id,
       sourceKind: "missing",
+      topicCorpus: corpus,
+      topicTokens: tokenizeMeaningfulWords(corpus),
+      isBroadCatchAll:
+        !probe &&
+        (flag.pillar_or_probe_id?.startsWith("pillar_") ?? true),
     });
   }
 
@@ -432,12 +466,16 @@ function buildGapMergedQuestions(
       continue;
     }
 
+    const corpus = draft.question.toLowerCase();
     candidates.push({
       bucket: draft.bucket,
       priority: draft.priority,
       question: draft.question,
       linkedAuditIds: linkedIds,
       sourceKind: "llm_draft",
+      topicCorpus: corpus,
+      topicTokens: tokenizeMeaningfulWords(corpus),
+      isBroadCatchAll: false,
     });
   }
 
@@ -448,6 +486,7 @@ function buildGapMergedQuestions(
     );
     if (alreadyCoveredById) continue;
 
+    const topicSource = [card.quote ?? "", card.title].join(" ").toLowerCase();
     candidates.push({
       bucket: card.bucket,
       priority: card.bucket === "definition_of_done" ? "P1" : "P0",
@@ -458,6 +497,12 @@ function buildGapMergedQuestions(
       rationale: card.riskReason,
       linkedAuditIds: [card.id],
       sourceKind: "unclear",
+      topicCorpus: topicSource,
+      topicTokens: tokenizeMeaningfulWords(topicSource),
+      ...(card.quote !== undefined
+        ? { matchPhrase: card.quote.trim().toLowerCase() }
+        : {}),
+      isBroadCatchAll: false,
     });
   }
 
@@ -482,15 +527,54 @@ function buildGapMergedQuestions(
 
     let bestTopicMatch: DraftQuestionCandidate | undefined = linkedMatch;
     if (!bestTopicMatch) {
-      let bestSim = 0;
+      let bestScore = 0;
       for (const item of merged) {
         if (item.bucket !== candidate.bucket) continue;
-        const sim = jaccardSimilarity(
-          tokenizeMeaningfulWords(item.question),
-          candidateTokens,
+        if (
+          item.pillarOrProbeId &&
+          candidate.pillarOrProbeId &&
+          item.pillarOrProbeId !== candidate.pillarOrProbeId
+        ) {
+          continue;
+        }
+
+        const itemCompareTokens =
+          item.sourceKind === "unclear"
+            ? item.topicTokens
+            : tokenizeMeaningfulWords(item.question);
+        const candidateCompareTokens =
+          candidate.sourceKind === "unclear"
+            ? candidate.topicTokens
+            : candidateTokens;
+        const jaccard = jaccardSimilarity(
+          itemCompareTokens,
+          candidateCompareTokens,
         );
-        if (sim >= 0.4 && sim > bestSim) {
-          bestSim = sim;
+
+        let phraseMatch = false;
+        let sharedTopicTokens = 0;
+        if (candidate.sourceKind === "unclear" || item.sourceKind === "unclear") {
+          phraseMatch =
+            candidate.matchPhrase !== undefined &&
+            containsWholePhrase(item.topicCorpus, candidate.matchPhrase);
+          for (const tok of candidate.topicTokens) {
+            if (item.topicTokens.has(tok)) {
+              sharedTopicTokens += 1;
+            }
+          }
+        }
+
+        if (!phraseMatch && sharedTopicTokens === 0 && jaccard < 0.4) {
+          continue;
+        }
+
+        const score =
+          (phraseMatch ? 10 : 0) +
+          sharedTopicTokens * 2 +
+          (jaccard >= 0.4 ? jaccard : 0) +
+          (item.priority === "P0" ? 0.25 : 0);
+        if (score > bestScore) {
+          bestScore = score;
           bestTopicMatch = item;
         }
       }
@@ -502,9 +586,7 @@ function buildGapMergedQuestions(
         ? merged.find(
             (item) =>
               item.bucket === candidate.bucket &&
-              (item.sourceKind === "contradiction" ||
-                item.sourceKind === "missing" ||
-                item.sourceKind === "llm_draft") &&
+              item.isBroadCatchAll &&
               item.priority === "P0",
           )
         : undefined);
@@ -524,8 +606,14 @@ function buildGapMergedQuestions(
     if (candidate.priority === "P0") {
       existing.priority = "P0";
     }
-    if (
+    const targetsUnstructuredMissing =
       existing.sourceKind === "missing" &&
+      !existing.pillarOrProbeId &&
+      existing.linkedAuditIds.some((id) =>
+        candidate.linkedAuditIds.includes(id),
+      );
+    if (
+      targetsUnstructuredMissing &&
       candidate.sourceKind === "llm_draft" &&
       trimmedQuestion.length > 15
     ) {
@@ -842,6 +930,7 @@ export function compileWorkspace(
       sanitizedVerified,
       missingFlags,
       rawToAuditId,
+      playbook,
     );
 
   const allQuestions = [...clientQuestions, ...overflowQuestions];

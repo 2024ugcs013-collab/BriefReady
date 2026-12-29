@@ -349,6 +349,101 @@ describe("Stage 6: Sweep-Line Interval Merger & Workspace Compiler", () => {
       unresolvedDeliverableCards.map((c) => c.id),
     );
   });
+
+  it("routes shipping/tax to constraints and merges unclear smells by topic without overwriting canonical pillar questions (Bug H4)", () => {
+    const ecomText =
+      "Need an online store with 40 products, UPI payment, maybe shipping and tax rules later. Budget Rs. 25,000.";
+    const ecomNorm = normalizeInput(ecomText);
+    const ecomPre = runPreScan(ecomNorm.normalizedText);
+    const ecomPb = retrievePlaybook(ecomNorm.normalizedText);
+    const ecomBundle = runDeterministicAudit(ecomNorm, ecomPre, ecomPb);
+
+    const shippingCard = ecomBundle.workspace.auditCards.find(
+      (c) => c.quote === "shipping",
+    )!;
+    const taxCard = ecomBundle.workspace.auditCards.find(
+      (c) => c.quote === "tax",
+    )!;
+    const allEcomQuestions = [
+      ...ecomBundle.workspace.clientQuestions,
+      ...ecomBundle.workspace.overflowQuestions,
+    ];
+    const shippingQuestion = allEcomQuestions.find((q) =>
+      q.linkedAuditIds.includes(shippingCard.id),
+    )!;
+    const taxQuestion = allEcomQuestions.find((q) =>
+      q.linkedAuditIds.includes(taxCard.id),
+    )!;
+
+    expect(shippingCard.bucket).toBe("constraints");
+    expect(taxCard.bucket).toBe("constraints");
+    expect(shippingQuestion.question.toLowerCase()).toContain("shipping");
+    expect(taxQuestion.question.toLowerCase()).toContain("tax");
+    expect(shippingQuestion.id).toBe(taxQuestion.id);
+
+    // SaaS: calendar sync + notifications route to saas_workflow_depth (not saas_roles_auth),
+    // while unrelated unclear features like live chat are not swallowed into User Roles.
+    const saasText =
+      "Build a SaaS web app with dashboard, login, appointment booking, calendar sync, notifications, and live chat.";
+    const saasNorm = normalizeInput(saasText);
+    const saasPre = runPreScan(saasNorm.normalizedText);
+    const saasPb = retrievePlaybook(saasNorm.normalizedText);
+    const saasBundle = runDeterministicAudit(saasNorm, saasPre, saasPb);
+
+    const allSaasQuestions = [
+      ...saasBundle.workspace.clientQuestions,
+      ...saasBundle.workspace.overflowQuestions,
+    ];
+    const notifCard = saasBundle.workspace.auditCards.find(
+      (c) => c.quote === "notifications",
+    )!;
+    const liveChatCard = saasBundle.workspace.auditCards.find(
+      (c) => c.quote === "live chat",
+    )!;
+    const notifQuestion = allSaasQuestions.find(
+      (q) => q.id === notifCard.linkedQuestionId,
+    )!;
+    const liveChatQuestion = allSaasQuestions.find(
+      (q) => q.id === liveChatCard.linkedQuestionId,
+    )!;
+
+    expect(notifQuestion.question.toLowerCase()).toContain("core workflow");
+    expect(liveChatQuestion.question.toLowerCase()).toContain("live chat");
+
+    // Curated Universal Pillar question is not overwritten by a narrow llm_draft.
+    const overwriteText = "Build a modern website quickly.";
+    const overwritePre = runPreScan(overwriteText);
+    const overwritePb = retrievePlaybook(overwriteText);
+    const overwriteVerified = verifyAuditOutput(
+      overwriteText,
+      {
+        items: [],
+        contradictions: [],
+        missing: [],
+        questions: [
+          {
+            id: "q_narrow",
+            bucket: "deliverables_pages",
+            priority: "P0",
+            question: "Which pages, screens, or deliverables are in scope for launch?",
+            linked_item_ids: [`verified_${overwritePre.smells[0]!.id}`],
+          },
+        ],
+      },
+      overwritePre,
+    );
+    const overwriteWs = compileWorkspace(
+      overwriteText,
+      overwriteVerified,
+      overwritePb,
+    );
+    const deliverablesQuestion = overwriteWs.clientQuestions.find(
+      (q) => q.bucket === "deliverables_pages",
+    )!;
+    expect(deliverablesQuestion.question).toBe(
+      overwritePb.universalPillars[0]!.defaultQuestion,
+    );
+  });
 });
 
 describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Crash Fallback", () => {
