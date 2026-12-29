@@ -584,15 +584,7 @@ function buildBriefSections(
       });
     }
 
-    const seenQuestionLinks = new Set<string>();
     for (const card of unresolvedCards) {
-      if (card.linkedQuestionId && seenQuestionLinks.has(card.linkedQuestionId)) {
-        continue;
-      }
-      if (card.linkedQuestionId) {
-        seenQuestionLinks.add(card.linkedQuestionId);
-      }
-
       slots.push({
         id: `slot_${card.id}`,
         bucket,

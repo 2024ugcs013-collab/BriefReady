@@ -324,6 +324,31 @@ describe("Stage 6: Sweep-Line Interval Merger & Workspace Compiler", () => {
     expect(fullyResolved.score).toBe(100);
     expect(fullyResolved.p0Blockers).toBe(0);
   });
+
+  it("retains a Tab 2 BriefSlot for every unresolved auditCard sharing a linkedQuestionId (Bug H3)", () => {
+    const text =
+      "Need an online store with 40 products, premium look, maybe extra pages later.";
+    const norm = normalizeInput(text);
+    const preScan = runPreScan(norm.normalizedText);
+    const playbook = retrievePlaybook(norm.normalizedText);
+    const { workspace } = runDeterministicAudit(norm, preScan, playbook);
+
+    const unresolvedDeliverableCards = workspace.auditCards.filter(
+      (c) => c.bucket === "deliverables_pages" && c.status !== "confirmed",
+    );
+    const deliverablesSection = workspace.briefSections.find(
+      (s) => s.bucket === "deliverables_pages",
+    )!;
+    const unresolvedSlots = deliverablesSection.slots.filter(
+      (s) => s.provenance === "to_be_confirmed",
+    );
+
+    expect(unresolvedDeliverableCards.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(unresolvedDeliverableCards.map((c) => c.linkedQuestionId)).size).toBe(1);
+    expect(unresolvedSlots.map((s) => s.linkedAuditId)).toEqual(
+      unresolvedDeliverableCards.map((c) => c.id),
+    );
+  });
 });
 
 describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Crash Fallback", () => {

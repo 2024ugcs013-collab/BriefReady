@@ -125,3 +125,13 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Added `hasExactSameSpan` deduplication in `verifyAuditOutput` so duplicate LLM claims targeting an already-verified `[start, end]` span in the same target status list (`confirmedItems` / `unclearItems`) are skipped cleanly without double-counting verification stats.
   - Added a regression test in `tests/verifier.test.ts` covering expanded smell downgrade, duplicate-span blocking, and dismissed literal-noun preservation.
 
+---
+
+## Bug 12 / H3 (High): `buildBriefSections` Silently Drops Unresolved Cards Sharing a `linkedQuestionId`
+- **Where:** `src/lib/verifier/compileWorkspace.ts` (`buildBriefSections`), `tests/verifier.test.ts`
+- **Root Cause & Observed Evidence:**
+  `buildBriefSections` tracked a per-bucket `seenQuestionLinks` set and skipped any `unresolvedCards` entry whose `linkedQuestionId` had already been emitted. When multiple unclear smells and missing pillars merged onto a single question (such as `"premium"`, `"maybe"`, and `"Deliverables & Pages"` sharing `q_1` in `deliverables_pages`, or `"UPI"`, `"shipping"`, and `"tax"` sharing `q_2` in `features`), sibling gaps vanished from Tab 2 (`Editable Brief`) and allowed `resolvedSlots === totalSlots` to reach `100%` prematurely.
+- **Remedy Applied:**
+  - Removed the `seenQuestionLinks` filter in `buildBriefSections` so every unresolved `ScopeAuditCard` (`unclear`, `contradiction`, and `missing`) maps 1-to-1 to a `to_be_confirmed` `BriefSlot` while still preserving its `linkedQuestionId`. *(Note: `src/fixtures/mockAudit.json` will be regenerated once the companion H4 question-routing fix lands.)*
+  - Added a regression test in `tests/verifier.test.ts` confirming all unresolved cards sharing a `linkedQuestionId` remain represented in `briefSections`.
+
