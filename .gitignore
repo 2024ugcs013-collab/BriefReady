@@ -1,16 +1,24 @@
 # Dependencies
 node_modules/
+.pnp
+.pnp.*
 
-# Next.js build output
+# Next.js build output & generated types
 .next/
 out/
 build/
 dist/
+.turbo/
+next-env.d.ts
+
+# TypeScript build cache
+*.tsbuildinfo
 
 # Environment variables and secrets
 .env*
 !.env.example
 !.env.*.example
+*.pem
 
 # Logs
 *.log
@@ -21,6 +29,8 @@ pnpm-debug.log*
 # Test and coverage output
 coverage/
 .nyc_output/
+.vitest/
+test-results/
 
 # Deployment
 .vercel/
@@ -31,5 +41,6 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+desktop.ini
 *.swp
 *.swo
