@@ -328,7 +328,6 @@ function collectMissingFlags(
         coveredPillarOrProbeIds.has(probe.id) ||
         flags.some(
           (f) =>
-            !f.id.startsWith("downgraded_") &&
             f.label.trim().toLowerCase() === probe.label.trim().toLowerCase(),
         );
       if (
@@ -351,9 +350,7 @@ function collectMissingFlags(
   for (const pillar of playbook.universalPillars as readonly UniversalPillar[]) {
     const alreadyInMissing =
       coveredPillarOrProbeIds.has(pillar.id) ||
-      flags.some(
-        (f) => !f.id.startsWith("downgraded_") && f.bucket === pillar.key,
-      );
+      flags.some((f) => f.bucket === pillar.key);
     const hasConfirmedWithoutUnclear =
       coveredBuckets.has(pillar.key) && !unclearBuckets.has(pillar.key);
     const hasContradiction = contradictionBuckets.has(pillar.key);
@@ -426,7 +423,7 @@ function buildGapMergedQuestions(
   }
 
   for (const flag of missingFlags) {
-    if (flag.id.startsWith("downgraded_") || !flag.question.trim()) continue;
+    if (!flag.question.trim()) continue;
     const auditId = rawToAuditId.get(flag.id);
     if (!auditId) continue;
     const probe = flag.pillar_or_probe_id

@@ -214,3 +214,15 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Normalized and trimmed parsed item/contradiction/missing/question strings inside `parseRawAuditJson` (omitting blank `risk_reason` while keeping `source_quote` substrings verbatim for Stage 5 exact verification).
   - Added assertions in `tests/llmAuditor.test.ts`.
 
+---
+
+## Cleanup M5 (Medium): Redundant `downgraded_*` Filters & `/api/audit` Payload/Error Hardening
+- **Where:** `src/lib/verifier/compileWorkspace.ts` (`collectMissingFlags`, `buildGapMergedQuestions`), `src/app/api/audit/route.ts` (`POST`), `tests/auditRoute.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. Because `collectMissingFlags` already filtered out `downgraded_*` placeholders before inserting into `flags`, three downstream `!id.startsWith("downgraded_")` checks in `collectMissingFlags` and `buildGapMergedQuestions` were redundant dead guards.
+  2. `/api/audit` called `request.json()` without an HTTP payload byte limit (allowing multi-megabyte strings to enter `normalizeInput` unguarded) and invoked `executeAuditPipeline` without a defensive `try/catch` carrying `NO_STORE_HEADERS`.
+- **Remedy Applied:**
+  - Simplified `compileWorkspace.ts` to rely on the single authoritative `downgraded_` filter at `collectMissingFlags` while keeping Stage 5 traceability intact in `verification.missingItems`.
+  - Bounded `/api/audit` request payloads to `256 KB` (`413` with `no-store` headers), capped `previousConfirmedQuotes` schema bounds (`.max(MAX_INPUT_CHARS)` strings, `.max(200)` items), and wrapped `executeAuditPipeline` in a `500` JSON `try/catch` with `Cache-Control: no-store, no-cache, must-revalidate`.
+  - Added an oversized-payload `413` test in `tests/auditRoute.test.ts`.
+

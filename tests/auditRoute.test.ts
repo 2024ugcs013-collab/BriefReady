@@ -45,6 +45,15 @@ describe("POST /api/audit Route Handler", () => {
     );
     expect(blankRes.status).toBe(400);
     expect(blankRes.headers.get("cache-control")).toContain("no-store");
+
+    const oversizedRes = await POST(
+      new Request("http://localhost/api/audit", {
+        method: "POST",
+        body: JSON.stringify({ rawText: "x".repeat(270_000) }),
+      }),
+    );
+    expect(oversizedRes.status).toBe(413);
+    expect(oversizedRes.headers.get("cache-control")).toContain("no-store");
   });
 
   it("handles offline_rules mode cleanly with stateless no-store headers", async () => {
