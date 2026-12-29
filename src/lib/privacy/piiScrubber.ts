@@ -1,9 +1,13 @@
 import type {
+  AuditResponse,
   CompiledWorkspace,
   PiiReplacement,
   PiiTokenKind,
+  PreScanResult,
   PrivacyScrubResult,
   TextSpan,
+  VerifiedAuditResult,
+  VerifiedItem,
 } from "@/types/briefready";
 
 interface CandidateMatch {
@@ -16,14 +20,16 @@ interface CandidateMatch {
 const EMAIL_RE =
   /(?<![\w.%+$-])[a-zA-Z0-9][a-zA-Z0-9._%+$-]*@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\b/g;
 
-// Matches explicit http(s)://, www. domains, web-only TLDs, and path-bearing extension TLDs
-// (so design filenames like "logo.ai" or "app.dev" without a URL path are preserved).
+// Matches explicit http(s)://, www. domains, unambiguous web gTLDs / multi-label ccTLDs,
+// and path-bearing extension/ccTLD domains (so "sign.in", "log.in", "built.in",
+// "page.in Figma", "logo.ai", and "app.dev" without scheme or URL path are preserved).
 const EXPLICIT_URL_RE = /\bhttps?:\/\/[^\s<>"'`]+/gi;
-const WWW_URL_RE = /\bwww\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:\/[^\s<>"'`]*)?/gi;
+const WWW_URL_RE =
+  /\bwww\.[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+(?:\/[^\s<>"'`]*)?(?=$|[/?#\s<>"'`,.;:!?)\]])/gi;
 const BARE_WEB_TLD_URL_RE =
-  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:com|org|net|co|in|shop|store|uk|us|ca|au|de|xyz)(?:\/[^\s<>"'`]*)?/gi;
+  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:com\.au|co\.(?:in|uk)|org\.uk|com|org|net|shop|store|xyz)(?:\/[^\s<>"'`]*)?(?=$|[/?#\s<>"'`,.;:!?)\]])/gi;
 const PATH_EXTENSION_TLD_URL_RE =
-  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:io|app|dev|ai|me)\/[^\s<>"'`]*/gi;
+  /(?<![@.\w/])(?:[a-zA-Z0-9-]+\.)+(?:in|us|co|uk|ca|au|de|io|app|dev|ai|me)\/[^\s<>"'`]*/gi;
 
 // Matches international (+), parenthesized area code, STD landlines (080-23456789),
 // separator-grouped numbers, 11-digit leading-0 mobiles, or 10-digit mobiles.
@@ -69,7 +75,7 @@ function trimUrlTrailingPunctuation(rawUrl: string): string {
 
 function isLikelyPhoneNumber(rawMatch: string, fullText: string, start: number): boolean {
   const prefixSlice = fullText.slice(Math.max(0, start - 6), start).toLowerCase();
-  if (/(?:rs\.?|inr|usd|eur|gbp)\s*$/.test(prefixSlice)) {
+  if (/(?:[$₹€£#]|rs\.?|inr|usd|eur|gbp|aud|cad)\s*$/i.test(prefixSlice)) {
     return false;
   }
 
@@ -381,9 +387,10 @@ export function restoreWorkspacePii(
       })
       .filter((hl): hl is NonNullable<typeof hl> => hl !== null),
     auditCards: workspace.auditCards.map((card) => {
-      const span = remapSpan(card.span, indexMap, maxLen);
+      const { span: originalSpan, ...cardRest } = card;
+      const span = remapSpan(originalSpan, indexMap, maxLen);
       return {
-        ...card,
+        ...cardRest,
         title: restorePii(card.title, replacements),
         ...(card.quote !== undefined
           ? {
@@ -402,9 +409,10 @@ export function restoreWorkspacePii(
     briefSections: workspace.briefSections.map((section) => ({
       ...section,
       slots: section.slots.map((slot) => {
-        const span = remapSpan(slot.span, indexMap, maxLen);
+        const { span: originalSpan, ...slotRest } = slot;
+        const span = remapSpan(originalSpan, indexMap, maxLen);
         return {
-          ...slot,
+          ...slotRest,
           label: restorePii(slot.label, replacements),
           value: restorePii(slot.value, replacements),
           ...(slot.sourceQuote !== undefined
@@ -419,9 +427,10 @@ export function restoreWorkspacePii(
       }),
     })),
     deliverablesChecklist: workspace.deliverablesChecklist.map((item) => {
-      const span = remapSpan(item.span, indexMap, maxLen);
+      const { span: originalSpan, ...itemRest } = item;
+      const span = remapSpan(originalSpan, indexMap, maxLen);
       return {
-        ...item,
+        ...itemRest,
         text: restorePii(item.text, replacements),
         ...(item.sourceQuote !== undefined
           ? {
@@ -447,5 +456,163 @@ export function restoreWorkspacePii(
         ? { rationale: restorePii(q.rationale, replacements) }
         : {}),
     })),
+  };
+}
+
+function restoreVerifiedItemPii(
+  item: VerifiedItem,
+  restoredText: string,
+  indexMap: readonly number[],
+  maxLen: number,
+  replacements: readonly PiiReplacement[],
+): VerifiedItem | null {
+  const span = remapSpan(item.span, indexMap, maxLen);
+  if (!span) return null;
+  const restoredSlice = restoredText.slice(span.start, span.end);
+  return {
+    ...item,
+    summary: restorePii(item.summary, replacements),
+    source_quote: restoredSlice,
+    verifiedQuote: restoredSlice,
+    span,
+    ...(item.risk_reason !== undefined
+      ? { risk_reason: restorePii(item.risk_reason, replacements) }
+      : {}),
+  };
+}
+
+/**
+ * Restores masked PII tokens across the entire `AuditResponse` payload
+ * (`normalizedInput`, `preScan`, `verification`, and compiled `workspace`)
+ * so diagnostic pills, telemetry, and workspace tabs all match un-scrubbed text.
+ */
+export function restoreAuditResponsePii(
+  response: AuditResponse,
+  replacements: readonly PiiReplacement[],
+): AuditResponse {
+  if (replacements.length === 0) {
+    return response;
+  }
+
+  const tokenMap = new Map<string, string>();
+  for (const entry of replacements) {
+    if (!tokenMap.has(entry.token)) {
+      tokenMap.set(entry.token, entry.originalValue);
+    }
+  }
+  if (tokenMap.size === 0) {
+    return response;
+  }
+
+  const { restoredText, indexMap } = buildRestorationIndexMap(
+    response.workspace.submittedText,
+    tokenMap,
+  );
+  const maxLen = restoredText.length;
+  const restoredWorkspace = restoreWorkspacePii(response.workspace, replacements);
+
+  const anchors = response.preScan.anchors
+    .map((anchor) => {
+      const span = remapSpan(anchor.span, indexMap, maxLen);
+      if (!span) return null;
+      return {
+        ...anchor,
+        quote: restoredText.slice(span.start, span.end),
+        label: restorePii(anchor.label, replacements),
+        span,
+      };
+    })
+    .filter((a): a is NonNullable<typeof a> => a !== null);
+
+  const smells = response.preScan.smells
+    .map((smell) => {
+      const span = remapSpan(smell.span, indexMap, maxLen);
+      if (!span) return null;
+      return {
+        ...smell,
+        quote: restoredText.slice(span.start, span.end),
+        reason: restorePii(smell.reason, replacements),
+        suggestedQuestion: restorePii(smell.suggestedQuestion, replacements),
+        span,
+      };
+    })
+    .filter((s): s is NonNullable<typeof s> => s !== null);
+
+  const preScan: PreScanResult = {
+    anchors,
+    smells,
+    stats: {
+      anchorCount: anchors.length,
+      smellCount: smells.length,
+    },
+  };
+
+  const confirmedItems = response.verification.confirmedItems
+    .map((item) =>
+      restoreVerifiedItemPii(item, restoredText, indexMap, maxLen, replacements),
+    )
+    .filter((item): item is VerifiedItem => item !== null);
+  const unclearItems = response.verification.unclearItems
+    .map((item) =>
+      restoreVerifiedItemPii(item, restoredText, indexMap, maxLen, replacements),
+    )
+    .filter((item): item is VerifiedItem => item !== null);
+
+  const verification: VerifiedAuditResult = {
+    ...response.verification,
+    confirmedItems,
+    unclearItems,
+    contradictions: response.verification.contradictions
+      .map((c) => {
+        const spanA = remapSpan(c.spanA, indexMap, maxLen);
+        const spanB = remapSpan(c.spanB, indexMap, maxLen);
+        if (!spanA || !spanB) return null;
+        return {
+          ...c,
+          summary: restorePii(c.summary, replacements),
+          verifiedQuoteA: restoredText.slice(spanA.start, spanA.end),
+          verifiedQuoteB: restoredText.slice(spanB.start, spanB.end),
+          spanA,
+          spanB,
+          question: restorePii(c.question, replacements),
+        };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null),
+    missingItems: response.verification.missingItems.map((m) => ({
+      ...m,
+      label: restorePii(m.label, replacements),
+      reason: restorePii(m.reason, replacements),
+      question: restorePii(m.question, replacements),
+    })),
+    draftQuestions: response.verification.draftQuestions.map((q) => ({
+      ...q,
+      question: restorePii(q.question, replacements),
+    })),
+    interceptedHallucinations: response.verification.interceptedHallucinations.map(
+      (h) => ({
+        ...h,
+        summary: restorePii(h.summary, replacements),
+        attemptedQuote: restorePii(h.attemptedQuote, replacements),
+      }),
+    ),
+  };
+
+  const restoredRaw = restorePii(response.normalizedInput.rawText, replacements);
+  return {
+    ...response,
+    normalizedInput: {
+      rawText: restoredRaw,
+      normalizedText: restoredWorkspace.submittedText,
+      originalLength: restoredRaw.length,
+      normalizedLength: restoredWorkspace.submittedText.length,
+      wasTruncated: response.normalizedInput.wasTruncated,
+    },
+    preScan,
+    verification,
+    workspace: restoredWorkspace,
+    transparency: {
+      ...response.transparency,
+      interceptedHallucinations: verification.interceptedHallucinations,
+    },
   };
 }

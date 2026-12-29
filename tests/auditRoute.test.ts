@@ -5,7 +5,11 @@ import { VALIDATION_SCENARIOS } from "@/fixtures/scenarios";
 import { executeAuditPipeline } from "@/lib/auditPipeline";
 import { normalizeInput } from "@/lib/normalizeInput";
 import { retrievePlaybook } from "@/lib/playbooks/retriever";
-import { restoreWorkspacePii, scrubPii } from "@/lib/privacy/piiScrubber";
+import {
+  restoreAuditResponsePii,
+  restoreWorkspacePii,
+  scrubPii,
+} from "@/lib/privacy/piiScrubber";
 import {
   MAX_INPUT_CHARS,
   MAX_PRIMARY_QUESTIONS,
@@ -193,6 +197,64 @@ describe("executeAuditPipeline Orchestration, Fallback, Diff & Privacy Restorati
         chk.sourceQuote,
       );
     }
+
+    // Bug H5: Collapsing sub-token spans do not retain stale pre-restoration offsets,
+    // and restoreAuditResponsePii restores normalizedInput, verification, and transparency.
+    const subTokenWorkspace = {
+      ...res.workspace,
+      auditCards: [
+        {
+          id: "sub_card",
+          status: "confirmed" as const,
+          provenance: "confirmed_quote" as const,
+          bucket: "constraints" as const,
+          title: "Email contact",
+          quote: "EMAIL_1",
+          span: {
+            start: scrubbed.scrubbedText.indexOf("[EMAIL_1]") + 1,
+            end: scrubbed.scrubbedText.indexOf("[EMAIL_1]") + 8,
+          },
+          isDeliverable: false,
+        },
+      ],
+    };
+    const cleanedSubToken = restoreWorkspacePii(
+      subTokenWorkspace,
+      scrubbed.replacements,
+    );
+    expect(cleanedSubToken.auditCards[0]?.span).toBeUndefined();
+
+    const fullRestored = restoreAuditResponsePii(res, scrubbed.replacements);
+    expect(fullRestored.normalizedInput.normalizedText).toBe(norm.normalizedText);
+    for (const anchor of fullRestored.preScan.anchors) {
+      expect(
+        fullRestored.workspace.submittedText.slice(
+          anchor.span.start,
+          anchor.span.end,
+        ),
+      ).toBe(anchor.quote);
+    }
+    for (const item of [
+      ...fullRestored.verification.confirmedItems,
+      ...fullRestored.verification.unclearItems,
+    ]) {
+      expect(
+        fullRestored.workspace.submittedText.slice(item.span.start, item.span.end),
+      ).toBe(item.verifiedQuote);
+    }
+
+    // Bug H5: Re-audit diff stays aligned when privacyScrubbed is true even if previousAuditText was raw.
+    const prevRaw = "Need online store; contact orders@bloombakes.in asap";
+    const currScrubbed = scrubPii(
+      "Need online store; contact orders@bloombakes.in asap. Launch Feb 20, 2026.",
+    ).scrubbedText;
+    const diffRes = await executeAuditPipeline({
+      rawText: currScrubbed,
+      previousAuditText: prevRaw,
+      privacyScrubbed: true,
+      mode: "offline_rules",
+    });
+    expect(diffRes.diff?.newlyConfirmedCount).toBe(1);
   });
 });
 

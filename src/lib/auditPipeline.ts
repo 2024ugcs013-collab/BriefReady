@@ -5,6 +5,7 @@ import {
 import { normalizeInput } from "@/lib/normalizeInput";
 import { retrievePlaybook } from "@/lib/playbooks/retriever";
 import { runPreScan } from "@/lib/scanner/preScanner";
+import { scrubPii } from "@/lib/privacy/piiScrubber";
 import { compileWorkspace } from "@/lib/verifier/compileWorkspace";
 import { runDeterministicAudit } from "@/lib/verifier/fallbackAudit";
 import { verifyAuditOutput } from "@/lib/verifier/quoteVerifier";
@@ -104,6 +105,10 @@ export async function executeAuditPipeline(
   const playbook = retrievePlaybook(normalizedInput.normalizedText);
 
   const requestedMode = request.mode ?? "auto";
+  const effectivePreviousAuditText =
+    request.previousAuditText && request.privacyScrubbed
+      ? scrubPii(request.previousAuditText).scrubbedText
+      : request.previousAuditText;
   const warnings: string[] = [];
 
   if (normalizedInput.wasTruncated) {
@@ -139,7 +144,7 @@ export async function executeAuditPipeline(
       normalizedText: normalizedInput.normalizedText,
       preScan,
       playbook,
-      previousAuditText: request.previousAuditText,
+      previousAuditText: effectivePreviousAuditText,
       apiKey: options.apiKey,
       model: options.model,
       timeoutMs: options.timeoutMs,
@@ -197,8 +202,8 @@ export async function executeAuditPipeline(
     warnings,
   };
 
-  const diff = request.previousAuditText
-    ? computeAuditDiff(request.previousAuditText, workspace)
+  const diff = effectivePreviousAuditText
+    ? computeAuditDiff(effectivePreviousAuditText, workspace)
     : undefined;
 
   return {

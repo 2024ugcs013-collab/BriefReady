@@ -148,3 +148,19 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Updated `buildGapMergedQuestions` (`compileWorkspace.ts`) to receive `playbook` probe keywords, match `unclear` quote tokens/phrases against probe labels, questions, and `checkKeywords` (without colliding distinct `pillarOrProbeId` flags or matching boilerplate question templates across two `unclear` cards), restrict catch-all merges strictly to broad catch-alls (`contradiction` or `pillar_*` Universal Pillars), and prevent `llm_draft` questions from overwriting curated `pillarOrProbeId` questions.
   - Added regression assertions in `tests/verifier.test.ts` and regenerated `src/fixtures/mockAudit.json` so all 16 slots and `shipping`/`tax` → `q_5` (`constraints`) match the fixed pipeline.
 
+---
+
+## Bug 14 / H5 (High): PII Scrubber Dot-Word Corruption, Spaced Currency Phone False Positives & Stale Restoration Spans
+- **Where:** `src/lib/privacy/piiScrubber.ts` (`BARE_WEB_TLD_URL_RE`, `PATH_EXTENSION_TLD_URL_RE`, `isLikelyPhoneNumber`, `restoreWorkspacePii`, `restoreAuditResponsePii`), `src/lib/auditPipeline.ts` (`executeAuditPipeline`), `tests/stage1To3.test.ts`, `tests/auditRoute.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. `BARE_WEB_TLD_URL_RE` matched single-label `.in`/`.us`/`.co`/`.uk`/`.ca`/`.au`/`.de` without a scheme or `/path` and lacked a trailing boundary check, turning `"sign.in"`, `"log.in"`, `"built.in"`, `"page.in Figma"`, and `"app.into"` into `[URL_n]`.
+  2. `isLikelyPhoneNumber` checked `rs|inr|usd|eur|gbp` prefixes but not spaced currency symbols (`[$₹€£#]`), masking `"₹ 7000000000"` as `[PHONE_1]`.
+  3. `restoreWorkspacePii` spread `...card` / `...slot` / `...item` before `...(span !== undefined ? { span } : {})`, leaving stale scrubbed indices when `remapSpan` returned `undefined`, and did not expose full `AuditResponse` restoration (`normalizedInput`, `preScan`, `verification`).
+  4. `executeAuditPipeline` passed `request.previousAuditText` directly to Stage 4 and `computeAuditDiff` without scrubbing when `privacyScrubbed: true`.
+- **Remedy Applied:**
+  - Moved single-label ambiguous ccTLDs (`.in`, `.us`, `.co`, `.uk`, `.ca`, `.au`, `.de`) to `PATH_EXTENSION_TLD_URL_RE` (preserving `EXPLICIT_URL_RE`, `WWW_URL_RE`, path URLs like `bloombakes.in/menu`, and multi-label `co.in`/`co.uk`/`com.au`) and added a trailing boundary lookahead on `BARE_WEB_TLD_URL_RE` and `WWW_URL_RE`.
+  - Updated `isLikelyPhoneNumber` to exclude spaced `[$₹€£#]` and `aud|cad` prefixes.
+  - Destructured old `span` before conditionally reattaching remapped `span` across `auditCards`, `briefSections`, and `deliverablesChecklist`, and exported `restoreAuditResponsePii`.
+  - Scrubbed `previousAuditText` in `executeAuditPipeline` when `privacyScrubbed` is true before passing to Gemini and `computeAuditDiff`.
+  - Added regression tests in `tests/stage1To3.test.ts` and `tests/auditRoute.test.ts`.
+

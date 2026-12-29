@@ -80,6 +80,25 @@ describe("Round 3 Privacy: piiScrubber", () => {
     expect(scrubbed.countByKind).toEqual({ EMAIL: 0, PHONE: 2, URL: 1 });
     expect(restorePii(scrubbed.scrubbedText, scrubbed.replacements)).toBe(input);
   });
+
+  it("preserves English dot-words and spaced currency numbers without false URL/phone scrubbing (Bug H5)", () => {
+    const input =
+      "Users sign.in and log.in on built.in portal; landing page.in Figma; avoid app.into or page.complain; contact.us; Budget ₹ 7000000000; visit bloombakes.in/menu and acme.co.uk.";
+    const scrubbed = scrubPii(input);
+
+    expect(scrubbed.scrubbedText).toContain("sign.in");
+    expect(scrubbed.scrubbedText).toContain("log.in");
+    expect(scrubbed.scrubbedText).toContain("built.in");
+    expect(scrubbed.scrubbedText).toContain("page.in Figma");
+    expect(scrubbed.scrubbedText).toContain("app.into");
+    expect(scrubbed.scrubbedText).toContain("page.complain");
+    expect(scrubbed.scrubbedText).toContain("contact.us");
+    expect(scrubbed.scrubbedText).toContain("₹ 7000000000");
+    expect(scrubbed.scrubbedText).toContain("[URL_1]");
+    expect(scrubbed.scrubbedText).toContain("[URL_2]");
+    expect(scrubbed.countByKind).toEqual({ EMAIL: 0, PHONE: 0, URL: 2 });
+    expect(restorePii(scrubbed.scrubbedText, scrubbed.replacements)).toBe(input);
+  });
 });
 
 describe("Stage 2: preScanner", () => {
