@@ -422,6 +422,7 @@ export interface AuditRequest {
   mode?: AuditRequestMode;
   privacyScrubbed?: boolean;
   previousAuditText?: string;
+  previousConfirmedQuotes?: string[];
 }
 
 export interface AuditDiffSummary {

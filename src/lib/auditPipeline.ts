@@ -24,46 +24,95 @@ function normalizeDiffToken(value: string): string {
   return value.trim().replace(/\s+/g, " ").toLowerCase();
 }
 
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function containsNormalizedPhrase(haystack: string, phrase: string): boolean {
+  if (!haystack || !phrase) return false;
+  return new RegExp(
+    `(?<![\\p{L}\\p{N}])${escapeRegExp(phrase)}(?![\\p{L}\\p{N}])`,
+    "iu",
+  ).test(haystack);
+}
+
 /**
  * Round 3 Client-Reply Re-Audit Diff Mode:
- * Compares newly confirmed audit cards against a deterministic baseline
- * of `previousAuditText` without mutating or persisting previous audits.
+ * Computes newly confirmed audit cards against `previousConfirmedQuotes` (when supplied
+ * from a prior audit) or against boundary-safe baseline comparison of `previousAuditText`.
  */
 export function computeAuditDiff(
   previousAuditText: string,
   currentWorkspace: CompiledWorkspace,
+  previousConfirmedQuotes?: readonly string[],
 ): AuditDiffSummary | undefined {
   const prevNorm = normalizeInput(previousAuditText);
   if (prevNorm.normalizedLength === 0) {
     return undefined;
   }
 
+  const newlyConfirmedIds: string[] = [];
+
+  if (previousConfirmedQuotes !== undefined) {
+    const prevConfirmedSet = new Set(
+      previousConfirmedQuotes
+        .map(normalizeDiffToken)
+        .filter((q) => q.length > 0),
+    );
+    for (const card of currentWorkspace.auditCards) {
+      if (card.status !== "confirmed") continue;
+      const normQuote = card.quote ? normalizeDiffToken(card.quote) : "";
+      if (!normQuote || !prevConfirmedSet.has(normQuote)) {
+        newlyConfirmedIds.push(card.id);
+      }
+    }
+
+    return {
+      newlyConfirmedCount: newlyConfirmedIds.length,
+      newlyConfirmedIds,
+      remainingBlockerCount: currentWorkspace.readiness.p0Blockers,
+    };
+  }
+
   const prevPreScan = runPreScan(prevNorm.normalizedText);
   const prevPlaybook = retrievePlaybook(prevNorm.normalizedText);
   const prevBundle = runDeterministicAudit(prevNorm, prevPreScan, prevPlaybook);
 
-  const prevConfirmedQuotes = new Set<string>();
-  const prevUnclearQuotes = new Set<string>();
+  const prevConfirmedSet = new Set<string>();
+  const prevPureUnclearQuotes = new Set<string>();
 
   for (const card of prevBundle.workspace.auditCards) {
     if (card.status === "confirmed" && card.quote) {
-      prevConfirmedQuotes.add(normalizeDiffToken(card.quote));
-    } else if (card.status === "unclear" && card.quote) {
-      prevUnclearQuotes.add(normalizeDiffToken(card.quote));
+      prevConfirmedSet.add(normalizeDiffToken(card.quote));
+    }
+  }
+  for (const smell of prevPreScan.smells) {
+    if (smell.category !== "hidden_complexity") {
+      prevPureUnclearQuotes.add(normalizeDiffToken(smell.quote));
     }
   }
 
-  const prevTextLower = normalizeDiffToken(prevNorm.normalizedText);
-  const newlyConfirmedIds: string[] = [];
+  const prevTextNormalized = normalizeDiffToken(prevNorm.normalizedText);
+  const hasUnchangedPrefix = currentWorkspace.submittedText.startsWith(
+    prevNorm.normalizedText,
+  );
 
   for (const card of currentWorkspace.auditCards) {
     if (card.status !== "confirmed") continue;
     const normQuote = card.quote ? normalizeDiffToken(card.quote) : "";
 
+    const unchangedPrefixMatch =
+      hasUnchangedPrefix &&
+      card.span !== undefined &&
+      card.span.end <= prevNorm.normalizedText.length &&
+      !prevPureUnclearQuotes.has(normQuote);
+
     const alreadyConfirmed =
       normQuote.length > 0 &&
-      (prevConfirmedQuotes.has(normQuote) ||
-        (prevTextLower.includes(normQuote) && !prevUnclearQuotes.has(normQuote)));
+      (prevConfirmedSet.has(normQuote) ||
+        unchangedPrefixMatch ||
+        (containsNormalizedPhrase(prevTextNormalized, normQuote) &&
+          !prevPureUnclearQuotes.has(normQuote)));
 
     if (!alreadyConfirmed) {
       newlyConfirmedIds.push(card.id);
@@ -109,6 +158,10 @@ export async function executeAuditPipeline(
     request.previousAuditText && request.privacyScrubbed
       ? scrubPii(request.previousAuditText).scrubbedText
       : request.previousAuditText;
+  const effectivePreviousConfirmedQuotes =
+    request.previousConfirmedQuotes && request.privacyScrubbed
+      ? request.previousConfirmedQuotes.map((q) => scrubPii(q).scrubbedText)
+      : request.previousConfirmedQuotes;
   const warnings: string[] = [];
 
   if (normalizedInput.wasTruncated) {
@@ -203,7 +256,11 @@ export async function executeAuditPipeline(
   };
 
   const diff = effectivePreviousAuditText
-    ? computeAuditDiff(effectivePreviousAuditText, workspace)
+    ? computeAuditDiff(
+        effectivePreviousAuditText,
+        workspace,
+        effectivePreviousConfirmedQuotes,
+      )
     : undefined;
 
   return {

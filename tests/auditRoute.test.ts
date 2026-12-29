@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import { POST } from "@/app/api/audit/route";
 import mockAuditFixture from "@/fixtures/mockAudit.json";
 import { VALIDATION_SCENARIOS } from "@/fixtures/scenarios";
-import { executeAuditPipeline } from "@/lib/auditPipeline";
+import { computeAuditDiff, executeAuditPipeline } from "@/lib/auditPipeline";
 import { normalizeInput } from "@/lib/normalizeInput";
 import { retrievePlaybook } from "@/lib/playbooks/retriever";
+import { runPreScan } from "@/lib/scanner/preScanner";
 import {
   restoreAuditResponsePii,
   restoreWorkspacePii,
   scrubPii,
 } from "@/lib/privacy/piiScrubber";
+import { compileWorkspace } from "@/lib/verifier/compileWorkspace";
 import {
   MAX_INPUT_CHARS,
   MAX_PRIMARY_QUESTIONS,
@@ -255,6 +257,128 @@ describe("executeAuditPipeline Orchestration, Fallback, Diff & Privacy Restorati
       mode: "offline_rules",
     });
     expect(diffRes.diff?.newlyConfirmedCount).toBe(1);
+  });
+
+  it("avoids substring collisions and double-counting unchanged prior Gemini quotes in computeAuditDiff (Bug M3)", async () => {
+    const prev = "Need a Shopify online store with Razorpay";
+    const curr = "Need a Shopify online store with Razorpay. Launch Jan 30, 2026";
+    const currWs = compileWorkspace(
+      curr,
+      {
+        confirmedItems: [
+          {
+            id: "c1",
+            bucket: "constraints",
+            status: "confirmed",
+            summary: "Shopify",
+            source_quote: "Shopify",
+            verifiedQuote: "Shopify",
+            span: { start: 7, end: 14 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: false,
+          },
+          {
+            id: "c2",
+            bucket: "features",
+            status: "confirmed",
+            summary: "Razorpay",
+            source_quote: "Razorpay",
+            verifiedQuote: "Razorpay",
+            span: { start: 33, end: 41 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: true,
+          },
+          {
+            id: "c3",
+            bucket: "dates_timeline",
+            status: "confirmed",
+            summary: "Jan 30, 2026",
+            source_quote: "Jan 30, 2026",
+            verifiedQuote: "Jan 30, 2026",
+            span: { start: 50, end: 62 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: false,
+          },
+        ],
+        unclearItems: [],
+        contradictions: [],
+        missingItems: [],
+        draftQuestions: [],
+        interceptedHallucinations: [],
+        stats: {
+          totalClaimedConfirmed: 3,
+          verifiedExactCount: 3,
+          verifiedNormalizedCount: 0,
+          blockedHallucinationsCount: 0,
+        },
+      },
+      retrievePlaybook(curr),
+    );
+
+    // 2-arg fallback keeps unchanged Razorpay out of newlyConfirmedIds
+    const fallbackDiff = computeAuditDiff(prev, currWs)!;
+    expect(fallbackDiff.newlyConfirmedCount).toBe(1);
+    expect(fallbackDiff.newlyConfirmedIds).toEqual(["audit_confirmed_3"]);
+
+    // Explicit previousConfirmedQuotes lets Gemini clarify a previously unclear phrase accurately
+    const exactDiff = computeAuditDiff(prev, currWs, ["Shopify"])!;
+    expect(exactDiff.newlyConfirmedCount).toBe(2);
+
+    // Boundary check: "form" in reply must NOT falsely match inside "platform" in previous text
+    const replyText = "Need a platform";
+    const followUp = "Confirmed: contact form";
+    const boundaryWs = compileWorkspace(
+      followUp,
+      {
+        confirmedItems: [
+          {
+            id: "f1",
+            bucket: "features",
+            status: "confirmed",
+            summary: "Contact form",
+            source_quote: "form",
+            verifiedQuote: "form",
+            span: { start: 19, end: 23 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: true,
+          },
+        ],
+        unclearItems: [],
+        contradictions: [],
+        missingItems: [],
+        draftQuestions: [],
+        interceptedHallucinations: [],
+        stats: {
+          totalClaimedConfirmed: 1,
+          verifiedExactCount: 1,
+          verifiedNormalizedCount: 0,
+          blockedHallucinationsCount: 0,
+        },
+      },
+      retrievePlaybook(followUp),
+    );
+    expect(computeAuditDiff(replyText, boundaryWs)?.newlyConfirmedCount).toBe(1);
+
+    // POST /api/audit accepts optional previousConfirmedQuotes cleanly
+    const routeDiffRes = await POST(
+      new Request("http://localhost/api/audit", {
+        method: "POST",
+        body: JSON.stringify({
+          rawText: "Need 5 pages by March 15, 2026.",
+          mode: "offline_rules",
+          previousAuditText: "Need 5 pages.",
+          previousConfirmedQuotes: ["5 pages"],
+        }),
+      }),
+    );
+    expect(routeDiffRes.status).toBe(200);
+    const routeBody = (await routeDiffRes.json()) as AuditResponse;
+    expect(routeBody.diff?.newlyConfirmedCount).toBe(1);
+    expect(runPreScan("Need 5 pages by March 15, 2026.").anchors).toHaveLength(2);
   });
 });
 

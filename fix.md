@@ -190,3 +190,15 @@ The following issues were found during a cross-stage deep dive across Steps 0–
   - Expanded lookback to `120` chars with comma-list awareness (`COMMA_CLAUSE_SHIFT_RE`), required punctuation or `but` before contrastive `just|only` breaks, expanded suffix lookahead to `64` chars bounded by contrast cues, wired `isNegatedInClause` into `vague_adjective` rules as well, and matched `\bdry[-\s]+$` in `isLiteralCleanContext`.
   - Added regression assertions in `tests/stage1To3.test.ts`.
 
+---
+
+## Bug 17 / M3 (Medium): `computeAuditDiff` Deterministic Baseline False Positives & Substring Collisions
+- **Where:** `src/lib/auditPipeline.ts` (`computeAuditDiff`, `executeAuditPipeline`), `src/types/briefready.ts` (`AuditRequest`), `src/app/api/audit/route.ts` (`AuditRequestSchema`), `tests/auditRoute.test.ts`
+- **Root Cause & Observed Evidence:**
+  1. `computeAuditDiff` relied strictly on `runDeterministicAudit(previousAuditText)`, which places non-anchor Gemini-confirmed complexity items (like `"Razorpay"`) into `prevUnclearQuotes`; when a Round 2 re-audit confirmed `"Jan 30, 2026"` alongside unchanged `"Razorpay"`, `DIFF_BUG` falsely counted `"Razorpay"` in `newlyConfirmedIds`.
+  2. `prevTextLower.includes(normQuote)` lacked word boundaries, so short confirmed quotes (like `"form"`) falsely matched inside unrelated words (`"platform"`).
+- **Remedy Applied:**
+  - Added optional `previousConfirmedQuotes?: string[]` to `AuditRequest`, `AuditRequestSchema`, `executeAuditPipeline` (scrubbed when `privacyScrubbed: true`), and `computeAuditDiff` so exact prior confirmed state from Audit #1 can be compared directly.
+  - Replaced substring `.includes(...)` with Unicode boundary-aware `containsNormalizedPhrase` and added an unchanged-prefix span check in the 2-arg `computeAuditDiff` fallback so unaltered non-pure-smell phrases inside `previousAuditText` are not re-reported as newly confirmed.
+  - Added regression tests in `tests/auditRoute.test.ts`.
+

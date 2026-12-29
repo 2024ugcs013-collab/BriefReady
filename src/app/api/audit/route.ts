@@ -14,6 +14,7 @@ const AuditRequestSchema = z.object({
   mode: z.enum(["auto", "offline_rules"]).optional(),
   privacyScrubbed: z.boolean().optional(),
   previousAuditText: z.string().optional(),
+  previousConfirmedQuotes: z.array(z.string()).optional(),
 });
 
 export async function POST(request: Request): Promise<NextResponse> {
