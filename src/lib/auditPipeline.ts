@@ -10,6 +10,7 @@ import { runDeterministicAudit } from "@/lib/verifier/fallbackAudit";
 import { verifyAuditOutput } from "@/lib/verifier/quoteVerifier";
 import {
   MAX_INPUT_CHARS,
+  type AuditDiffSummary,
   type AuditExecutionMode,
   type AuditRequest,
   type AuditResponse,
@@ -17,6 +18,63 @@ import {
   type CompiledWorkspace,
   type VerifiedAuditResult,
 } from "@/types/briefready";
+
+function normalizeDiffToken(value: string): string {
+  return value.trim().replace(/\s+/g, " ").toLowerCase();
+}
+
+/**
+ * Round 3 Client-Reply Re-Audit Diff Mode:
+ * Compares newly confirmed audit cards against a deterministic baseline
+ * of `previousAuditText` without mutating or persisting previous audits.
+ */
+export function computeAuditDiff(
+  previousAuditText: string,
+  currentWorkspace: CompiledWorkspace,
+): AuditDiffSummary | undefined {
+  const prevNorm = normalizeInput(previousAuditText);
+  if (prevNorm.normalizedLength === 0) {
+    return undefined;
+  }
+
+  const prevPreScan = runPreScan(prevNorm.normalizedText);
+  const prevPlaybook = retrievePlaybook(prevNorm.normalizedText);
+  const prevBundle = runDeterministicAudit(prevNorm, prevPreScan, prevPlaybook);
+
+  const prevConfirmedQuotes = new Set<string>();
+  const prevUnclearQuotes = new Set<string>();
+
+  for (const card of prevBundle.workspace.auditCards) {
+    if (card.status === "confirmed" && card.quote) {
+      prevConfirmedQuotes.add(normalizeDiffToken(card.quote));
+    } else if (card.status === "unclear" && card.quote) {
+      prevUnclearQuotes.add(normalizeDiffToken(card.quote));
+    }
+  }
+
+  const prevTextLower = normalizeDiffToken(prevNorm.normalizedText);
+  const newlyConfirmedIds: string[] = [];
+
+  for (const card of currentWorkspace.auditCards) {
+    if (card.status !== "confirmed") continue;
+    const normQuote = card.quote ? normalizeDiffToken(card.quote) : "";
+
+    const alreadyConfirmed =
+      normQuote.length > 0 &&
+      (prevConfirmedQuotes.has(normQuote) ||
+        (prevTextLower.includes(normQuote) && !prevUnclearQuotes.has(normQuote)));
+
+    if (!alreadyConfirmed) {
+      newlyConfirmedIds.push(card.id);
+    }
+  }
+
+  return {
+    newlyConfirmedCount: newlyConfirmedIds.length,
+    newlyConfirmedIds,
+    remainingBlockerCount: currentWorkspace.readiness.p0Blockers,
+  };
+}
 
 export interface ExecuteAuditOptions {
   apiKey?: string;
@@ -139,6 +197,10 @@ export async function executeAuditPipeline(
     warnings,
   };
 
+  const diff = request.previousAuditText
+    ? computeAuditDiff(request.previousAuditText, workspace)
+    : undefined;
+
   return {
     normalizedInput,
     preScan,
@@ -146,5 +208,6 @@ export async function executeAuditPipeline(
     verification,
     workspace,
     transparency,
+    ...(diff !== undefined ? { diff } : {}),
   };
 }

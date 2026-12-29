@@ -1,7 +1,9 @@
 import type {
+  CompiledWorkspace,
   PiiReplacement,
   PiiTokenKind,
   PrivacyScrubResult,
+  TextSpan,
 } from "@/types/briefready";
 
 interface CandidateMatch {
@@ -268,4 +270,182 @@ export function restorePii(
   return text.replace(pattern, (matchedToken) => {
     return tokenMap.get(matchedToken) ?? matchedToken;
   });
+}
+
+function buildRestorationIndexMap(
+  scrubbedText: string,
+  tokenMap: ReadonlyMap<string, string>,
+): { restoredText: string; indexMap: number[] } {
+  const indexMap = new Array<number>(scrubbedText.length + 1).fill(0);
+  if (tokenMap.size === 0) {
+    for (let i = 0; i <= scrubbedText.length; i += 1) {
+      indexMap[i] = i;
+    }
+    return { restoredText: scrubbedText, indexMap };
+  }
+
+  const pattern = new RegExp(
+    Array.from(tokenMap.keys(), escapeRegExp).join("|"),
+    "g",
+  );
+
+  let scrubPos = 0;
+  let restoredPos = 0;
+  let restoredText = "";
+  let match: RegExpExecArray | null;
+
+  while ((match = pattern.exec(scrubbedText)) !== null) {
+    const matchStart = match.index;
+    const matchEnd = matchStart + match[0].length;
+    const replacement = tokenMap.get(match[0]) ?? match[0];
+
+    for (let i = scrubPos; i < matchStart; i += 1) {
+      indexMap[i] = restoredPos + (i - scrubPos);
+    }
+
+    restoredText += scrubbedText.slice(scrubPos, matchStart) + replacement;
+    restoredPos += matchStart - scrubPos;
+
+    for (let i = matchStart; i < matchEnd; i += 1) {
+      indexMap[i] = restoredPos;
+    }
+
+    restoredPos += replacement.length;
+    scrubPos = matchEnd;
+  }
+
+  for (let i = scrubPos; i <= scrubbedText.length; i += 1) {
+    indexMap[i] = restoredPos + (i - scrubPos);
+  }
+  restoredText += scrubbedText.slice(scrubPos);
+
+  return { restoredText, indexMap };
+}
+
+function remapSpan(
+  span: TextSpan | undefined,
+  indexMap: readonly number[],
+  maxLength: number,
+): TextSpan | undefined {
+  if (!span) return undefined;
+  const clampedStart = Math.max(0, Math.min(indexMap.length - 1, span.start));
+  const clampedEnd = Math.max(0, Math.min(indexMap.length - 1, span.end));
+  const start = indexMap[clampedStart] ?? 0;
+  const end = indexMap[clampedEnd] ?? maxLength;
+  return start < end ? { start, end } : undefined;
+}
+
+/**
+ * Restores masked PII tokens across a compiled workspace in browser memory
+ * while remapping all `HighlightSpan` and `TextSpan` offsets so Left Pane
+ * quote synchronization stays 100% aligned with the original un-scrubbed text.
+ */
+export function restoreWorkspacePii(
+  workspace: CompiledWorkspace,
+  replacements: readonly PiiReplacement[],
+): CompiledWorkspace {
+  if (replacements.length === 0) {
+    return workspace;
+  }
+
+  const tokenMap = new Map<string, string>();
+  for (const entry of replacements) {
+    if (!tokenMap.has(entry.token)) {
+      tokenMap.set(entry.token, entry.originalValue);
+    }
+  }
+
+  if (tokenMap.size === 0) {
+    return workspace;
+  }
+
+  const { restoredText, indexMap } = buildRestorationIndexMap(
+    workspace.submittedText,
+    tokenMap,
+  );
+  const maxLen = restoredText.length;
+
+  return {
+    ...workspace,
+    submittedText: restoredText,
+    highlights: workspace.highlights
+      .map((hl) => {
+        const span = remapSpan({ start: hl.start, end: hl.end }, indexMap, maxLen);
+        if (!span) return null;
+        return {
+          ...hl,
+          start: span.start,
+          end: span.end,
+          quote: restoredText.slice(span.start, span.end),
+        };
+      })
+      .filter((hl): hl is NonNullable<typeof hl> => hl !== null),
+    auditCards: workspace.auditCards.map((card) => {
+      const span = remapSpan(card.span, indexMap, maxLen);
+      return {
+        ...card,
+        title: restorePii(card.title, replacements),
+        ...(card.quote !== undefined
+          ? {
+              quote:
+                span && !card.isContradiction
+                  ? restoredText.slice(span.start, span.end)
+                  : restorePii(card.quote, replacements),
+            }
+          : {}),
+        ...(span !== undefined ? { span } : {}),
+        ...(card.riskReason !== undefined
+          ? { riskReason: restorePii(card.riskReason, replacements) }
+          : {}),
+      };
+    }),
+    briefSections: workspace.briefSections.map((section) => ({
+      ...section,
+      slots: section.slots.map((slot) => {
+        const span = remapSpan(slot.span, indexMap, maxLen);
+        return {
+          ...slot,
+          label: restorePii(slot.label, replacements),
+          value: restorePii(slot.value, replacements),
+          ...(slot.sourceQuote !== undefined
+            ? {
+                sourceQuote: span
+                  ? restoredText.slice(span.start, span.end)
+                  : restorePii(slot.sourceQuote, replacements),
+              }
+            : {}),
+          ...(span !== undefined ? { span } : {}),
+        };
+      }),
+    })),
+    deliverablesChecklist: workspace.deliverablesChecklist.map((item) => {
+      const span = remapSpan(item.span, indexMap, maxLen);
+      return {
+        ...item,
+        text: restorePii(item.text, replacements),
+        ...(item.sourceQuote !== undefined
+          ? {
+              sourceQuote: span
+                ? restoredText.slice(span.start, span.end)
+                : restorePii(item.sourceQuote, replacements),
+            }
+          : {}),
+        ...(span !== undefined ? { span } : {}),
+      };
+    }),
+    clientQuestions: workspace.clientQuestions.map((q) => ({
+      ...q,
+      question: restorePii(q.question, replacements),
+      ...(q.rationale !== undefined
+        ? { rationale: restorePii(q.rationale, replacements) }
+        : {}),
+    })),
+    overflowQuestions: workspace.overflowQuestions.map((q) => ({
+      ...q,
+      question: restorePii(q.question, replacements),
+      ...(q.rationale !== undefined
+        ? { rationale: restorePii(q.rationale, replacements) }
+        : {}),
+    })),
+  };
 }
