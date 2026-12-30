@@ -7,11 +7,12 @@ export default function Home() {
         placeItems: "center",
         padding: "2rem",
         textAlign: "center",
+        color: "#333",
       }}
     >
       <section>
         <h1>BriefReady</h1>
-        <p>Turn vague project requests into clear project briefs.</p>
+        <p>Turn vague project requests into clear project brief</p>
       </section>
     </main>
   );
