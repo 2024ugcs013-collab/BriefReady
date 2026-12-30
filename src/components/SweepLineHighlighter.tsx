@@ -1,6 +1,7 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
+import { AlertTriangle, CheckCircle2 } from "lucide-react";
 import type { HighlightSpan } from "@/types/briefready";
 
 interface SweepLineHighlighterProps {
@@ -16,12 +17,28 @@ export default function SweepLineHighlighter({
   focusedAuditId,
   onSelectAuditId,
 }: SweepLineHighlighterProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!focusedAuditId || !containerRef.current) return;
+    const marks = containerRef.current.querySelectorAll<HTMLElement>(
+      "mark[data-quote-ids]",
+    );
+    for (const mark of marks) {
+      const ids = (mark.getAttribute("data-quote-ids") ?? "").split(",");
+      if (ids.includes(focusedAuditId)) {
+        mark.scrollIntoView({ behavior: "smooth", block: "center" });
+        break;
+      }
+    }
+  }, [focusedAuditId]);
+
   if (!text) {
     return null;
   }
 
   if (highlights.length === 0) {
-    return <>{text}</>;
+    return <div ref={containerRef}>{text}</div>;
   }
 
   const ordered = [...highlights].sort((a, b) => a.start - b.start);
@@ -40,6 +57,7 @@ export default function SweepLineHighlighter({
       const isFocused =
         focusedAuditId !== null && span.linkedAuditIds.includes(focusedAuditId);
       const firstId = span.linkedAuditIds[0];
+      const joinedIds = span.linkedAuditIds.join(",");
       const title =
         span.kind === "confirmed"
           ? `Confirmed client quote (${span.linkedAuditIds.length} linked) — click to inspect`
@@ -51,7 +69,9 @@ export default function SweepLineHighlighter({
           role="button"
           tabIndex={0}
           title={title}
-          data-audit-ids={span.linkedAuditIds.join(",")}
+          aria-label={title}
+          data-audit-ids={joinedIds}
+          data-quote-ids={joinedIds}
           className={`hl-span hl-span--${span.kind}${isFocused ? " hl-span--focused" : ""}`}
           onClick={() => {
             if (firstId) onSelectAuditId(firstId);
@@ -63,6 +83,13 @@ export default function SweepLineHighlighter({
             }
           }}
         >
+          <span className="hl-icon" aria-hidden="true">
+            {span.kind === "confirmed" ? (
+              <CheckCircle2 size={11} strokeWidth={2.5} />
+            ) : (
+              <AlertTriangle size={11} strokeWidth={2.5} />
+            )}
+          </span>
           {text.slice(start, end)}
         </mark>,
       );
@@ -74,5 +101,5 @@ export default function SweepLineHighlighter({
     nodes.push(<span key={`plain-end-${cursor}`}>{text.slice(cursor)}</span>);
   }
 
-  return <>{nodes}</>;
+  return <div ref={containerRef}>{nodes}</div>;
 }

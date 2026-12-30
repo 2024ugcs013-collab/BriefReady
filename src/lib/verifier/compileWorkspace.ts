@@ -786,7 +786,9 @@ export function computeReadinessSummary(params: {
     } else {
       const slotScore = (resolvedSlots / totalSlots) * 80;
       const clarityBase = Math.max(0, 20 - p0Blockers * 3 - p1Questions);
-      score = Math.min(95, Math.max(5, Math.round(slotScore + clarityBase)));
+      // Cap at 90% while any P0 blocker remains unresolved per Engineering Build Plan.
+      const ceiling = p0Blockers > 0 ? 90 : 95;
+      score = Math.min(ceiling, Math.max(5, Math.round(slotScore + clarityBase)));
     }
   }
 
@@ -948,6 +950,31 @@ export function compileWorkspace(
     submittedText,
     auditCards,
   );
+
+  // Runtime Zero-Leakage Invariant Assertion: block any unconfirmed/unverified item
+  // from ever entering the Deliverables Checklist.
+  for (const item of deliverablesChecklist) {
+    const prov = item.provenance as string;
+    if (
+      prov === "to_be_confirmed" ||
+      (prov !== "confirmed_quote" && prov !== "confirmed_edited")
+    ) {
+      throw new Error(
+        `Checklist invariant violation: unconfirmed item "${item.id}" attempted to enter deliverablesChecklist.`,
+      );
+    }
+    if (
+      item.provenance === "confirmed_quote" &&
+      (!item.span ||
+        !item.sourceQuote ||
+        submittedText.slice(item.span.start, item.span.end) !== item.sourceQuote)
+    ) {
+      throw new Error(
+        `Checklist invariant violation: quote-grounded item "${item.id}" failed verbatim slice verification.`,
+      );
+    }
+  }
+
   const readiness = computeReadinessSummary({
     auditCards,
     briefSections,

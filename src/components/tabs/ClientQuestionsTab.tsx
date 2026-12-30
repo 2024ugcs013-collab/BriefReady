@@ -42,9 +42,8 @@ export default function ClientQuestionsTab({
   const [answerDraft, setAnswerDraft] = useState("");
   const [showOverflow, setShowOverflow] = useState(false);
 
-  const allOpenCount = [...questions, ...overflowQuestions].filter(
-    (q) => !q.resolved,
-  ).length;
+  const openPrimaryCount = questions.filter((q) => !q.resolved).length;
+  const openOverflowCount = overflowQuestions.filter((q) => !q.resolved).length;
 
   async function handleCopy(mode: CopyFormatMode) {
     const formatted = formatQuestionsByMode(mode, questions, workspace);
@@ -183,7 +182,8 @@ export default function ClientQuestionsTab({
             Send Questions to Client
           </strong>
           <div className="char-counter" style={{ marginTop: 3 }}>
-            {allOpenCount} open question{allOpenCount === 1 ? "" : "s"} ready to export
+            {openPrimaryCount} open primary question{openPrimaryCount === 1 ? "" : "s"}
+            {openOverflowCount > 0 ? ` (+${openOverflowCount} additional)` : ""} ready to export
           </div>
         </div>
 
