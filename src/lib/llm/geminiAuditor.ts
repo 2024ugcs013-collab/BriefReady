@@ -99,6 +99,25 @@ function formatErrorReason(err: unknown, apiKey?: string): string {
   return message;
 }
 
+function isTransientUnavailableError(err: unknown): boolean {
+  const status =
+    typeof err === "object" && err !== null && "status" in err
+      ? (err as { status?: unknown }).status
+      : undefined;
+  if (status === 503) return true;
+  const message =
+    err instanceof Error
+      ? err.message
+      : typeof err === "string"
+        ? err
+        : "";
+  return /\b503\b|UNAVAILABLE|high demand/i.test(message);
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function generateWithTimeout(
   client: GeminiGenerateClient,
   params: Omit<GenerateContentParameters, "config"> & {
@@ -197,25 +216,47 @@ export async function runGeminiAudit(
   );
 
   let firstResponseText = "";
+  const firstParams = {
+    model,
+    contents: userPrompt,
+    config: buildAuditGenerationConfig(systemInstruction, 0.1, model),
+  };
   try {
     firstResponseText = await generateWithTimeout(
       client,
-      {
-        model,
-        contents: userPrompt,
-        config: buildAuditGenerationConfig(systemInstruction, 0.1, model),
-      },
+      firstParams,
       deadline - Date.now(),
       timeoutMs,
     );
   } catch (err) {
-    return {
-      ok: false,
-      reason: formatErrorReason(err, apiKey),
-      model,
-      latencyMs: Date.now() - startedAt,
-      retriedJsonRepair: false,
-    };
+    // Retry once on transient 503 / UNAVAILABLE spikes when sufficient timeout budget remains.
+    if (isTransientUnavailableError(err) && deadline - Date.now() > 2500) {
+      await delay(300);
+      try {
+        firstResponseText = await generateWithTimeout(
+          client,
+          firstParams,
+          deadline - Date.now(),
+          timeoutMs,
+        );
+      } catch (retryErr) {
+        return {
+          ok: false,
+          reason: formatErrorReason(retryErr, apiKey),
+          model,
+          latencyMs: Date.now() - startedAt,
+          retriedJsonRepair: false,
+        };
+      }
+    } else {
+      return {
+        ok: false,
+        reason: formatErrorReason(err, apiKey),
+        model,
+        latencyMs: Date.now() - startedAt,
+        retriedJsonRepair: false,
+      };
+    }
   }
 
   const firstParsed = parseRawAuditJson(firstResponseText);

@@ -291,21 +291,21 @@ export default function BriefReadyLanding() {
                   <div className="mode-toggle-row" role="group" aria-label="Audit options">
                     <button
                       type="button"
-                      className={`mode-pill${ws.auditMode === "offline_rules" ? " mode-pill--active" : ""}`}
-                      onClick={() => ws.setAuditMode("offline_rules")}
-                      aria-pressed={ws.auditMode === "offline_rules"}
-                    >
-                      <WifiOff size={13} aria-hidden="true" />
-                      Offline Rules Mode
-                    </button>
-                    <button
-                      type="button"
                       className={`mode-pill${ws.auditMode === "auto" ? " mode-pill--active" : ""}`}
                       onClick={() => ws.setAuditMode("auto")}
                       aria-pressed={ws.auditMode === "auto"}
                     >
                       <Sparkles size={13} aria-hidden="true" />
                       Auto (AI + Fallback)
+                    </button>
+                    <button
+                      type="button"
+                      className={`mode-pill${ws.auditMode === "offline_rules" ? " mode-pill--active" : ""}`}
+                      onClick={() => ws.setAuditMode("offline_rules")}
+                      aria-pressed={ws.auditMode === "offline_rules"}
+                    >
+                      <WifiOff size={13} aria-hidden="true" />
+                      Offline Rules Mode
                     </button>
                     <button
                       type="button"

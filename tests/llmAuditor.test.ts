@@ -368,4 +368,38 @@ describe("Stage 4C: Gemini Structured Client (Timeout, Retry & Fallback Safety)"
       expect(timeoutOutcome.reason).toMatch(/timed out/i);
     }
   });
+
+  it("retries once on transient 503 UNAVAILABLE errors within the timeout budget", async () => {
+    let calls = 0;
+    const transientClient: GeminiGenerateClient = {
+      async generateContent() {
+        calls += 1;
+        if (calls === 1) {
+          throw new Error(
+            '{"error":{"code":503,"message":"This model is currently experiencing high demand.","status":"UNAVAILABLE"}}',
+          );
+        }
+        return {
+          text: JSON.stringify({
+            items: [],
+            contradictions: [],
+            missing: [],
+            questions: [],
+          }),
+        };
+      },
+    };
+
+    const outcome = await runGeminiAudit({
+      normalizedText: sampleText,
+      preScan,
+      playbook,
+      timeoutMs: 8000,
+      client: transientClient,
+    });
+
+    expect(calls).toBe(2);
+    expect(outcome.ok).toBe(true);
+    expect(outcome.retriedJsonRepair).toBe(false);
+  });
 });
