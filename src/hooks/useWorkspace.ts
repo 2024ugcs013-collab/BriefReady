@@ -1,8 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { VALIDATION_SCENARIOS } from "@/fixtures/scenarios";
+import { normalizeInput } from "@/lib/normalizeInput";
 import { restoreAuditResponsePii, scrubPii } from "@/lib/privacy/piiScrubber";
+import {
+  clearPersistedWorkspace,
+  loadPersistedWorkspace,
+  savePersistedWorkspace,
+} from "@/lib/ui/storage";
 import { computeReadinessSummary } from "@/lib/verifier/compileWorkspace";
 import {
   DEFAULT_UNRESOLVED_LABEL,
@@ -55,6 +61,7 @@ export interface UseWorkspaceState {
   reopenQuestion: (questionId: string) => void;
   resetToLanding: () => void;
   openEmptyWorkbench: () => void;
+  clearWorkspace: () => void;
 }
 
 function isErrorPayload(value: unknown): value is { error: string } {
@@ -101,6 +108,58 @@ export function useWorkspace(): UseWorkspaceState {
     text: string;
     confirmedQuotes: string[];
   } | null>(null);
+  const hydratedRef = useRef(false);
+
+  // Safe SSR hydration from versioned localStorage (`briefready_state_v1`).
+  useEffect(() => {
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      const saved = loadPersistedWorkspace();
+      if (saved) {
+        setRawTextState(saved.rawText);
+        setAuditMode(saved.auditMode);
+        setPrivacyScrub(saved.privacyScrub);
+        setSelectedScenarioId(saved.selectedScenarioId);
+        setAuditResponse(saved.auditResponse);
+        setWorkspace(saved.workspace);
+        setLastScrubCount(saved.lastScrubCount);
+        if (saved.workspace) {
+          previousAuditRef.current = {
+            text: saved.workspace.submittedText,
+            confirmedQuotes: saved.workspace.auditCards
+              .filter((c) => c.status === "confirmed" && c.quote)
+              .map((c) => c.quote as string),
+          };
+        }
+      }
+      hydratedRef.current = true;
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!hydratedRef.current) return;
+    savePersistedWorkspace({
+      rawText,
+      auditMode,
+      privacyScrub,
+      selectedScenarioId,
+      auditResponse,
+      workspace,
+      lastScrubCount,
+    });
+  }, [
+    auditMode,
+    auditResponse,
+    lastScrubCount,
+    privacyScrub,
+    rawText,
+    selectedScenarioId,
+    workspace,
+  ]);
 
   const setRawText = useCallback((text: string) => {
     setRawTextState(text);
@@ -141,11 +200,13 @@ export function useWorkspace(): UseWorkspaceState {
 
       try {
         const originalText = overrideText ?? rawText;
-        let outgoingText = originalText;
+        // Stage 1 runs identically on client and server so UTF-16 offsets match 1:1.
+        const clientNormalized = normalizeInput(originalText).normalizedText;
+        let outgoingText = clientNormalized;
         let replacements: ReturnType<typeof scrubPii>["replacements"] = [];
 
         if (privacyScrub) {
-          const scrubbed = scrubPii(originalText);
+          const scrubbed = scrubPii(clientNormalized);
           outgoingText = scrubbed.scrubbedText;
           replacements = scrubbed.replacements;
           setLastScrubCount(replacements.length);
@@ -345,12 +406,36 @@ export function useWorkspace(): UseWorkspaceState {
           }),
         }));
 
-        const deliverablesChecklist =
-          nextStatus === "confirmed"
-            ? prev.deliverablesChecklist
-            : prev.deliverablesChecklist.filter(
-                (item) => item.linkedAuditId !== cardId,
-              );
+        let deliverablesChecklist = prev.deliverablesChecklist;
+        if (nextStatus === "confirmed") {
+          const restoredCard = auditCards.find((c) => c.id === cardId);
+          if (
+            restoredCard &&
+            (restoredCard.isDeliverable ||
+              restoredCard.bucket === "deliverables_pages") &&
+            !deliverablesChecklist.some((item) => item.linkedAuditId === cardId)
+          ) {
+            deliverablesChecklist = [
+              ...deliverablesChecklist,
+              {
+                id: `chk_${cardId}`,
+                bucket: restoredCard.bucket,
+                text: restoredCard.resolvedText ?? restoredCard.title,
+                checked: false,
+                provenance: restoredCard.provenance === "confirmed_quote"
+                  ? "confirmed_quote"
+                  : "confirmed_edited",
+                sourceQuote: restoredCard.quote,
+                span: restoredCard.span,
+                linkedAuditId: cardId,
+              },
+            ];
+          }
+        } else {
+          deliverablesChecklist = deliverablesChecklist.filter(
+            (item) => item.linkedAuditId !== cardId,
+          );
+        }
 
         const reopenQ = (q: CompiledWorkspace["clientQuestions"][number]) => {
           if (nextStatus !== "confirmed" && q.linkedAuditIds.includes(cardId)) {
@@ -411,7 +496,7 @@ export function useWorkspace(): UseWorkspaceState {
           })
         : prev.auditCards;
 
-      const deliverablesChecklist = prev.deliverablesChecklist.map((item) => {
+      let deliverablesChecklist = prev.deliverablesChecklist.map((item) => {
         if (!linkedAuditId || item.linkedAuditId !== linkedAuditId) return item;
         return {
           ...item,
@@ -419,6 +504,39 @@ export function useWorkspace(): UseWorkspaceState {
           provenance: "confirmed_edited" as const,
         };
       });
+
+      if (isResolved && linkedAuditId) {
+        const linkedCard = auditCards.find((c) => c.id === linkedAuditId);
+        if (
+          linkedCard &&
+          (linkedCard.isDeliverable ||
+            linkedCard.bucket === "deliverables_pages") &&
+          !deliverablesChecklist.some(
+            (item) => item.linkedAuditId === linkedAuditId,
+          )
+        ) {
+          deliverablesChecklist = [
+            ...deliverablesChecklist,
+            {
+              id: `chk_${linkedAuditId}`,
+              bucket: linkedCard.bucket,
+              text: trimmed,
+              checked: false,
+              provenance: "confirmed_edited",
+              sourceQuote: linkedCard.quote,
+              span: linkedCard.span,
+              linkedAuditId,
+            },
+          ];
+        }
+      }
+
+      const updateQ = (q: CompiledWorkspace["clientQuestions"][number]) => {
+        if (!linkedAuditId || !q.linkedAuditIds.includes(linkedAuditId)) return q;
+        return isResolved
+          ? { ...q, resolved: true, resolvedAnswer: trimmed }
+          : { ...q, resolved: false, resolvedAnswer: undefined };
+      };
 
       return recomputeWorkspace({
         ...prev,
@@ -429,6 +547,8 @@ export function useWorkspace(): UseWorkspaceState {
           : deliverablesChecklist.filter(
               (item) => item.linkedAuditId !== linkedAuditId,
             ),
+        clientQuestions: prev.clientQuestions.map(updateQ),
+        overflowQuestions: prev.overflowQuestions.map(updateQ),
       });
     });
   }, []);
@@ -573,10 +693,34 @@ export function useWorkspace(): UseWorkspaceState {
         }),
       }));
 
+      let deliverablesChecklist = prev.deliverablesChecklist;
+      for (const card of auditCards) {
+        if (
+          linkedIds.has(card.id) &&
+          (card.isDeliverable || card.bucket === "deliverables_pages") &&
+          !deliverablesChecklist.some((item) => item.linkedAuditId === card.id)
+        ) {
+          deliverablesChecklist = [
+            ...deliverablesChecklist,
+            {
+              id: `chk_${card.id}`,
+              bucket: card.bucket,
+              text: trimmed,
+              checked: false,
+              provenance: "confirmed_edited",
+              sourceQuote: card.quote,
+              span: card.span,
+              linkedAuditId: card.id,
+            },
+          ];
+        }
+      }
+
       return recomputeWorkspace({
         ...prev,
         auditCards,
         briefSections,
+        deliverablesChecklist,
         clientQuestions: prev.clientQuestions.map(markResolved),
         overflowQuestions: prev.overflowQuestions.map(markResolved),
       });
@@ -606,6 +750,20 @@ export function useWorkspace(): UseWorkspaceState {
 
   const openEmptyWorkbench = useCallback(() => {
     setViewMode("workbench");
+    setError("");
+  }, []);
+
+  const clearWorkspace = useCallback(() => {
+    clearPersistedWorkspace();
+    previousAuditRef.current = null;
+    setRawTextState("");
+    setSelectedScenarioId(null);
+    setAuditResponse(null);
+    setWorkspace(null);
+    setFocusedAuditId(null);
+    setAuditFilter("all");
+    setActiveTab("audit");
+    setLastScrubCount(0);
     setError("");
   }, []);
 
@@ -642,5 +800,6 @@ export function useWorkspace(): UseWorkspaceState {
     reopenQuestion,
     resetToLanding,
     openEmptyWorkbench,
+    clearWorkspace,
   };
 }

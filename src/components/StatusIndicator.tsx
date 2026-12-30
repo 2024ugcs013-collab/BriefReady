@@ -1,11 +1,14 @@
 "use client";
 
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Edit3,
+  HelpCircle,
+} from "lucide-react";
 import type { AuditCardStatus, ProvenanceStatus } from "@/types/briefready";
 
-export type StatusVariant =
-  | AuditCardStatus
-  | "edited"
-  | "tbc";
+export type StatusVariant = AuditCardStatus | "edited" | "tbc";
 
 const STATUS_LABELS: Record<StatusVariant, string> = {
   confirmed: "Confirmed",
@@ -32,9 +35,18 @@ export function provenanceToVariant(status: ProvenanceStatus): StatusVariant {
 }
 
 export default function StatusIndicator({ variant, label }: StatusIndicatorProps) {
+  const Icon =
+    variant === "confirmed"
+      ? CheckCircle2
+      : variant === "edited"
+        ? Edit3
+        : variant === "unclear"
+          ? AlertTriangle
+          : HelpCircle;
+
   return (
     <span className={`status-badge status-badge--${variant}`}>
-      <span className="status-dot" aria-hidden="true" />
+      <Icon size={12} strokeWidth={2.4} aria-hidden="true" />
       <span>{label ?? STATUS_LABELS[variant]}</span>
     </span>
   );

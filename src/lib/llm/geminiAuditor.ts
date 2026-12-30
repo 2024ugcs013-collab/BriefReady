@@ -173,6 +173,7 @@ function buildAuditGenerationConfig(
   return {
     systemInstruction,
     temperature,
+    maxOutputTokens: 4096,
     responseMimeType: "application/json",
     responseJsonSchema: GEMINI_AUDIT_RESPONSE_SCHEMA,
     ...(supportsThinkingDisable

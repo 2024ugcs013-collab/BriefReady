@@ -1,17 +1,98 @@
 import {
   BUCKET_META,
+  PROVENANCE_LABELS,
   type ClientQuestion,
   type CompiledWorkspace,
   type CopyFormatMode,
 } from "@/types/briefready";
 
+export type FullBriefFormat = "markdown" | "plain";
+
+export function formatFullBrief(
+  workspace: CompiledWorkspace,
+  format: FullBriefFormat = "markdown",
+): string {
+  const isMd = format === "markdown";
+  const lines: string[] = [];
+
+  if (isMd) {
+    lines.push("# BriefReady — Verified Project Brief");
+    lines.push("");
+    lines.push(
+      `> **Readiness:** ${workspace.readiness.score}% · **P0 Blockers:** ${workspace.readiness.p0Blockers} · **Confirmed:** ${workspace.readiness.confirmedCount} · **Unclear:** ${workspace.readiness.unclearCount} · **Missing:** ${workspace.readiness.missingCount}`,
+    );
+  } else {
+    lines.push("BRIEFREADY — VERIFIED PROJECT BRIEF");
+    lines.push(
+      `Readiness: ${workspace.readiness.score}% | P0 Blockers: ${workspace.readiness.p0Blockers} | Confirmed: ${workspace.readiness.confirmedCount} | Unclear: ${workspace.readiness.unclearCount} | Missing: ${workspace.readiness.missingCount}`,
+    );
+  }
+  lines.push("");
+
+  workspace.briefSections.forEach((section, idx) => {
+    lines.push(
+      isMd
+        ? `## ${idx + 1}. ${section.label}`
+        : `${idx + 1}. ${section.label.toUpperCase()}`,
+    );
+    for (const slot of section.slots) {
+      const provTag = PROVENANCE_LABELS[slot.provenance];
+      if (isMd) {
+        const quotePart = slot.sourceQuote ? ` — _"${slot.sourceQuote}"_` : "";
+        lines.push(`- **${slot.label}:** ${slot.value} \`[${provTag}]\`${quotePart}`);
+      } else {
+        const quotePart = slot.sourceQuote ? ` ("${slot.sourceQuote}")` : "";
+        lines.push(`- ${slot.label}: ${slot.value} [${provTag}]${quotePart}`);
+      }
+    }
+    lines.push("");
+  });
+
+  lines.push(isMd ? "## Confirmed Deliverables Checklist" : "CONFIRMED DELIVERABLES CHECKLIST");
+  if (workspace.deliverablesChecklist.length === 0) {
+    lines.push(
+      isMd
+        ? "_No confirmed deliverables yet — unconfirmed items are strictly excluded._"
+        : "No confirmed deliverables yet (unconfirmed items are strictly excluded).",
+    );
+  } else {
+    for (const item of workspace.deliverablesChecklist) {
+      const mark = item.checked ? "x" : " ";
+      const provTag = PROVENANCE_LABELS[item.provenance];
+      if (isMd) {
+        const quotePart = item.sourceQuote ? ` — _"${item.sourceQuote}"_` : "";
+        lines.push(`- [${mark}] ${item.text} \`[${provTag}]\`${quotePart}`);
+      } else {
+        const quotePart = item.sourceQuote ? ` ("${item.sourceQuote}")` : "";
+        lines.push(`[${mark}] ${item.text} [${provTag}]${quotePart}`);
+      }
+    }
+  }
+  lines.push("");
+
+  const openQuestions = workspace.clientQuestions.filter((q) => !q.resolved);
+  lines.push(isMd ? "## Open Client Clarification Questions" : "OPEN CLIENT CLARIFICATION QUESTIONS");
+  if (openQuestions.length === 0) {
+    lines.push(isMd ? "_All clarification questions resolved._" : "All clarification questions resolved.");
+  } else {
+    openQuestions.forEach((q, idx) => {
+      if (isMd) {
+        lines.push(
+          `${idx + 1}. **${q.priority}** · _${BUCKET_META[q.bucket].label}_ — ${q.question}`,
+        );
+      } else {
+        lines.push(`${idx + 1}. [${q.priority}] (${BUCKET_META[q.bucket].label}) ${q.question}`);
+      }
+    });
+  }
+
+  return lines.join("\n");
+}
+
 function activeQuestions(questions: readonly ClientQuestion[]): ClientQuestion[] {
   return questions.filter((q) => !q.resolved);
 }
 
-/**
- * Formats client clarification questions for WhatsApp / Slack (concise, scannable).
- */
 export function formatForWhatsAppSlack(
   questions: readonly ClientQuestion[],
   readinessScore?: number,

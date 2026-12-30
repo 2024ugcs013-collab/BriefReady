@@ -101,6 +101,7 @@ function findAllExactSpans(haystack: string, needle: string): TextSpan[] {
 function normalizeMatchChar(ch: string): string {
   if (ch === "’" || ch === "‘") return "'";
   if (ch === "“" || ch === "”") return '"';
+  if (ch === "–" || ch === "—") return "-";
   return ch.toLowerCase();
 }
 
@@ -153,6 +154,7 @@ function normalizeQueryText(quote: string): string {
     .replace(/\s+/g, " ")
     .replace(/[’‘]/g, "'")
     .replace(/[“”]/g, '"')
+    .replace(/[–—]/g, "-")
     .toLowerCase();
 }
 

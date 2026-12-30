@@ -2,7 +2,14 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, FileSearch, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  FileSearch,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  WifiOff,
+} from "lucide-react";
 import LeftPane from "@/components/LeftPane";
 import RightPane from "@/components/RightPane";
 import TopBar from "@/components/TopBar";
@@ -28,7 +35,53 @@ export default function WorkbenchView({ ws }: WorkbenchViewProps) {
         scrubCount={ws.lastScrubCount}
         onBackHome={ws.resetToLanding}
         onResetDraft={() => setForceEditTick((t) => t + 1)}
+        onClearWorkspace={ws.clearWorkspace}
       />
+
+      {ws.auditResponse?.transparency.executionMode === "fallback" && (
+        <div className="status-banner" role="status">
+          <div className="status-banner-inner status-banner-inner--fallback">
+            <ShieldAlert size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Deterministic Fallback Mode:</strong> AI audit was temporarily
+              unavailable; displaying verified rule-based results with zero
+              ungrounded assumptions.
+              {ws.auditResponse.transparency.fallbackReason
+                ? ` (${ws.auditResponse.transparency.fallbackReason})`
+                : ""}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {ws.auditResponse?.transparency.executionMode === "offline_rules" && (
+        <div className="status-banner" role="status">
+          <div className="status-banner-inner status-banner-inner--offline">
+            <WifiOff size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+            <span>
+              <strong>Offline Local-Only Rule Mode:</strong> Audit ran deterministically
+              with zero external AI calls. Switch to <em>Auto AI</em> in the left panel
+              for live Gemini extraction.
+            </span>
+          </div>
+        </div>
+      )}
+
+      {ws.auditResponse &&
+        ws.auditResponse.transparency.hallucinationsBlocked > 0 && (
+          <div className="status-banner" role="status">
+            <div className="status-banner-inner status-banner-inner--guardrail">
+              <ShieldCheck size={16} aria-hidden="true" style={{ flexShrink: 0 }} />
+              <span>
+                <strong>Quote Verifier Guardrail:</strong> Intercepted and blocked{" "}
+                {ws.auditResponse.transparency.hallucinationsBlocked} ungrounded AI
+                claim
+                {ws.auditResponse.transparency.hallucinationsBlocked === 1 ? "" : "s"}{" "}
+                not backed by the original client request.
+              </span>
+            </div>
+          </div>
+        )}
 
       {ws.auditResponse?.diff && (
         <div className="diff-banner">
