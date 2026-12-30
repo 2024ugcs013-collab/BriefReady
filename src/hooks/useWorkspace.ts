@@ -83,7 +83,7 @@ function recomputeWorkspace(ws: CompiledWorkspace): CompiledWorkspace {
 export function useWorkspace(): UseWorkspaceState {
   const [viewMode, setViewMode] = useState<ViewMode>("landing");
   const [rawText, setRawTextState] = useState<string>(DEFAULT_SAMPLE);
-  const [auditMode, setAuditMode] = useState<AuditRequestMode>("offline_rules");
+  const [auditMode, setAuditMode] = useState<AuditRequestMode>("auto");
   const [privacyScrub, setPrivacyScrub] = useState<boolean>(false);
   const [selectedScenarioId, setSelectedScenarioId] = useState<string | null>(
     VALIDATION_SCENARIOS[1]?.id ?? null,
