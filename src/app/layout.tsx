@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import ParticleDissolveLayer from "@/components/ParticleDissolveLayer";
 import "./globals.css";
+import "./workbench.css";
 
 export const metadata: Metadata = {
-  title: "BriefReady | Clearer project briefs",
+  title: "BriefReady — Anti-Hallucination Scope Auditor",
   description:
-    "Turn messy client messages into a quote-grounded project scope, clearer questions, and a brief you can stand behind.",
+    "Turn unclear client briefs into quote-grounded project plans, verified deliverables, and sharp clarification questions — zero assumptions dressed up as facts.",
 };
 
 export default function RootLayout({
@@ -14,7 +16,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        {children}
+        <ParticleDissolveLayer />
+      </body>
     </html>
   );
 }
