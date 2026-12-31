@@ -249,11 +249,6 @@ export default function BriefReadyLanding() {
                     Audit a brief &amp; open your{" "}
                     <span className="gradient-text">4-Tab Workbench.</span>
                   </h2>
-                  <p>
-                    Pick one of the built-in validation scenarios or paste your own client
-                    request. Every audit calls the real <code>/api/audit</code> pipeline
-                    and opens the split-screen workspace.
-                  </p>
 
                   <div className="scenario-list" aria-label="Sample client brief scenarios">
                     {VALIDATION_SCENARIOS.map((sc) => {
@@ -280,17 +275,8 @@ export default function BriefReadyLanding() {
                 <div className="launcher-card glass-card">
                   <div className="launcher-card-head">
                     <div>
-                      <span className="launcher-kicker">Client Request Input</span>
                       <h3>Paste a message to audit</h3>
                     </div>
-
-                    <button
-                      type="button"
-                      className="btn-ghost btn-ghost--sm"
-                      onClick={ws.openEmptyWorkbench}
-                    >
-                      Open Empty Workbench
-                    </button>
                   </div>
 
                   <div className="mode-toggle-row" role="group" aria-label="Audit options">

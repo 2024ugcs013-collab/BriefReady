@@ -11,6 +11,8 @@ dist/
 .turbo/
 next-env.d.ts
 
+AGENTS.md
+
 # TypeScript build cache
 *.tsbuildinfo
 
