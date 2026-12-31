@@ -238,14 +238,25 @@ function tokenizeMeaningfulWords(text: string): Set<string> {
   return new Set(tokens);
 }
 
-function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
+function countSharedTokens(a: Set<string>, b: Set<string>): number {
   let intersection = 0;
   for (const token of a) {
     if (b.has(token)) intersection += 1;
   }
+  return intersection;
+}
+
+function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
+  if (a.size === 0 || b.size === 0) return 0;
+  const intersection = countSharedTokens(a, b);
   const union = a.size + b.size - intersection;
   return union === 0 ? 0 : intersection / union;
+}
+
+function overlapCoefficient(a: Set<string>, b: Set<string>): number {
+  const denom = Math.min(a.size, b.size);
+  if (denom === 0) return 0;
+  return countSharedTokens(a, b) / denom;
 }
 
 function isValidConfirmedSlice(submittedText: string, item: VerifiedItem): boolean {
@@ -547,6 +558,19 @@ function buildGapMergedQuestions(
           itemCompareTokens,
           candidateCompareTokens,
         );
+        const sharedCompareCount = countSharedTokens(
+          itemCompareTokens,
+          candidateCompareTokens,
+        );
+        const overlap = overlapCoefficient(
+          itemCompareTokens,
+          candidateCompareTokens,
+        );
+        const strongQuestionOverlap =
+          candidate.sourceKind !== "unclear" &&
+          item.sourceKind !== "unclear" &&
+          ((overlap >= 0.5 && sharedCompareCount >= 2) ||
+            sharedCompareCount >= 3);
 
         let phraseMatch = false;
         let sharedTopicTokens = 0;
@@ -561,7 +585,12 @@ function buildGapMergedQuestions(
           }
         }
 
-        if (!phraseMatch && sharedTopicTokens === 0 && jaccard < 0.4) {
+        if (
+          !phraseMatch &&
+          sharedTopicTokens === 0 &&
+          jaccard < 0.4 &&
+          !strongQuestionOverlap
+        ) {
           continue;
         }
 
@@ -569,6 +598,7 @@ function buildGapMergedQuestions(
           (phraseMatch ? 10 : 0) +
           sharedTopicTokens * 2 +
           (jaccard >= 0.4 ? jaccard : 0) +
+          (strongQuestionOverlap ? overlap + sharedCompareCount * 0.1 : 0) +
           (item.priority === "P0" ? 0.25 : 0);
         if (score > bestScore) {
           bestScore = score;

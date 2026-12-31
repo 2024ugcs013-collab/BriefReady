@@ -697,4 +697,85 @@ describe("Golden Suite (15 Cases): 100% Quote Grounding, 0% Leakage, & Zero-Cras
       gap9Ver.unclearItems.some((u) => u.verifiedQuote.toLowerCase() === "asap"),
     ).toBe(true);
   });
+
+  it("deduplicates overlapping LLM draft questions against pillar defaults and same-bucket missing questions", () => {
+    const text =
+      "Need a tutoring platform for guitar students in Pune. Launch fast. Maybe Android app later.";
+    const ws = compileWorkspace(
+      text,
+      {
+        confirmedItems: [],
+        unclearItems: [
+          {
+            id: "item_6",
+            bucket: "dates_timeline",
+            status: "unclear",
+            summary: "Elastic deadline",
+            source_quote: "Launch fast",
+            verifiedQuote: "Launch fast",
+            span: { start: 53, end: 64 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: false,
+          },
+          {
+            id: "item_7",
+            bucket: "deliverables_pages",
+            status: "unclear",
+            summary: "Deferred Android app",
+            source_quote: "Maybe Android app later",
+            verifiedQuote: "Maybe Android app later",
+            span: { start: 66, end: 89 },
+            verificationStatus: "verified_exact",
+            origin: "llm",
+            is_deliverable: false,
+          },
+        ],
+        contradictions: [],
+        missingItems: [
+          {
+            id: "missing_1",
+            bucket: "deliverables_pages",
+            pillar_or_probe_id: "pillar_deliverables_pages",
+            label: "Platform & Screens",
+            reason: "Android app is tentative.",
+            priority: "P0",
+            question:
+              "Is the initial release strictly web-based, or must an Android app be included in the initial launch scope?",
+          },
+        ],
+        draftQuestions: [
+          {
+            id: "q_date",
+            bucket: "dates_timeline",
+            priority: "P0",
+            question: "What is your exact target calendar date for 'launch fast'?",
+            linked_item_ids: ["item_6"],
+          },
+          {
+            id: "q_android",
+            bucket: "deliverables_pages",
+            priority: "P1",
+            question:
+              "Should we completely exclude the Android app from this phase, or keep it in scope?",
+            linked_item_ids: ["item_7"],
+          },
+        ],
+        interceptedHallucinations: [],
+        stats: {
+          totalClaimedConfirmed: 0,
+          verifiedExactCount: 2,
+          verifiedNormalizedCount: 0,
+          blockedHallucinationsCount: 0,
+        },
+      },
+      retrievePlaybook(text),
+    );
+
+    const allQuestions = [...ws.clientQuestions, ...ws.overflowQuestions];
+    expect(allQuestions.filter((q) => q.bucket === "dates_timeline")).toHaveLength(1);
+    expect(
+      allQuestions.filter((q) => q.question.toLowerCase().includes("android app")),
+    ).toHaveLength(1);
+  });
 });
