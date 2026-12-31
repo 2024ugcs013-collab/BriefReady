@@ -69,25 +69,8 @@ export default function TopBar({
               brief<span className="brand-accent">ready</span>
             </span>
           </button>
-
           <span className="topbar-divider" aria-hidden="true" />
-
-          <button type="button" className="topbar-back" onClick={onBackHome}>
-            <ArrowLeft size={14} aria-hidden="true" />
-            <span>Landing</span>
-          </button>
         </div>
-
-        <div className="topbar-center">
-          {auditResponse && (
-            <AuditTransparencyPill
-              transparency={auditResponse.transparency}
-              playbook={auditResponse.playbook}
-              scrubCount={scrubCount}
-            />
-          )}
-        </div>
-
         <div className="topbar-right">
           {workspace && <ReadinessMeter readiness={workspace.readiness} />}
 
@@ -137,16 +120,6 @@ export default function TopBar({
               )}
             </div>
           )}
-
-          <button
-            type="button"
-            className="btn-ghost btn-ghost--sm"
-            onClick={onResetDraft}
-            title="Switch to edit mode in the left panel"
-          >
-            <RotateCcw size={13} aria-hidden="true" />
-            <span>Edit Brief</span>
-          </button>
 
           <button
             type="button"
