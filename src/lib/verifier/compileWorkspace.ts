@@ -238,25 +238,17 @@ function tokenizeMeaningfulWords(text: string): Set<string> {
   return new Set(tokens);
 }
 
-function countSharedTokens(a: Set<string>, b: Set<string>): number {
-  let intersection = 0;
+function computeTokenOverlap(a: Set<string>, b: Set<string>) {
+  if (a.size === 0 || b.size === 0) return { shared: 0, jaccard: 0, overlap: 0 };
+  let shared = 0;
   for (const token of a) {
-    if (b.has(token)) intersection += 1;
+    if (b.has(token)) shared += 1;
   }
-  return intersection;
-}
-
-function jaccardSimilarity(a: Set<string>, b: Set<string>): number {
-  if (a.size === 0 || b.size === 0) return 0;
-  const intersection = countSharedTokens(a, b);
-  const union = a.size + b.size - intersection;
-  return union === 0 ? 0 : intersection / union;
-}
-
-function overlapCoefficient(a: Set<string>, b: Set<string>): number {
-  const denom = Math.min(a.size, b.size);
-  if (denom === 0) return 0;
-  return countSharedTokens(a, b) / denom;
+  return {
+    shared,
+    jaccard: shared / (a.size + b.size - shared),
+    overlap: shared / Math.min(a.size, b.size),
+  };
 }
 
 function isValidConfirmedSlice(submittedText: string, item: VerifiedItem): boolean {
@@ -546,44 +538,26 @@ function buildGapMergedQuestions(
           continue;
         }
 
-        const itemCompareTokens =
+        const isUnclearPair =
+          candidate.sourceKind === "unclear" || item.sourceKind === "unclear";
+        const { shared, jaccard, overlap } = computeTokenOverlap(
           item.sourceKind === "unclear"
             ? item.topicTokens
-            : tokenizeMeaningfulWords(item.question);
-        const candidateCompareTokens =
+            : tokenizeMeaningfulWords(item.question),
           candidate.sourceKind === "unclear"
             ? candidate.topicTokens
-            : candidateTokens;
-        const jaccard = jaccardSimilarity(
-          itemCompareTokens,
-          candidateCompareTokens,
-        );
-        const sharedCompareCount = countSharedTokens(
-          itemCompareTokens,
-          candidateCompareTokens,
-        );
-        const overlap = overlapCoefficient(
-          itemCompareTokens,
-          candidateCompareTokens,
+            : candidateTokens,
         );
         const strongQuestionOverlap =
-          candidate.sourceKind !== "unclear" &&
-          item.sourceKind !== "unclear" &&
-          ((overlap >= 0.5 && sharedCompareCount >= 2) ||
-            sharedCompareCount >= 3);
+          !isUnclearPair && ((overlap >= 0.5 && shared >= 2) || shared >= 3);
 
-        let phraseMatch = false;
-        let sharedTopicTokens = 0;
-        if (candidate.sourceKind === "unclear" || item.sourceKind === "unclear") {
-          phraseMatch =
-            candidate.matchPhrase !== undefined &&
-            containsWholePhrase(item.topicCorpus, candidate.matchPhrase);
-          for (const tok of candidate.topicTokens) {
-            if (item.topicTokens.has(tok)) {
-              sharedTopicTokens += 1;
-            }
-          }
-        }
+        const phraseMatch =
+          isUnclearPair &&
+          candidate.matchPhrase !== undefined &&
+          containsWholePhrase(item.topicCorpus, candidate.matchPhrase);
+        const sharedTopicTokens = isUnclearPair
+          ? computeTokenOverlap(candidate.topicTokens, item.topicTokens).shared
+          : 0;
 
         if (
           !phraseMatch &&
@@ -598,7 +572,7 @@ function buildGapMergedQuestions(
           (phraseMatch ? 10 : 0) +
           sharedTopicTokens * 2 +
           (jaccard >= 0.4 ? jaccard : 0) +
-          (strongQuestionOverlap ? overlap + sharedCompareCount * 0.1 : 0) +
+          (strongQuestionOverlap ? overlap + shared * 0.1 : 0) +
           (item.priority === "P0" ? 0.25 : 0);
         if (score > bestScore) {
           bestScore = score;

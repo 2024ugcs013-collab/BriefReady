@@ -8,10 +8,12 @@ import {
   ArrowRight,
   Check,
   FileCheck2,
+  Layers,
   Lock,
   MessageCircleQuestion,
   ScanSearch,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
   WifiOff,
 } from "lucide-react";
@@ -25,24 +27,51 @@ import { MAX_INPUT_CHARS } from "@/types/briefready";
 
 const LESSONS = [
   {
-    title: "Drop in the messy brief",
+    title: "Input Normalization",
     description:
-      "Paste a WhatsApp chat, Slack thread, or email. No formatting needed — BriefReady preserves every original client quote.",
-    speech: "Drop the real message in. I keep the client's exact words intact.",
-    icon: MessageCircleQuestion,
+      "Trims stray whitespace and enforces the 10,000-character cap while preserving proper nouns and exact brand names.",
+    speech:
+      "First I clean stray whitespace and cap at 10,000 chars — without touching brand names.",
+    icon: SlidersHorizontal,
   },
   {
-    title: "Expose ambiguity & traps",
+    title: "Signal & Smell Pre-Scan",
     description:
-      "Deterministic verification separates confirmed quotes from vague adjectives, missing dates, and contradictory statements.",
-    speech: "“Make it premium” is a guess waiting to happen. I flag it immediately.",
+      "Deterministic regex captures hard-fact anchors (dates, budgets, counts) and IEEE-29148 ambiguity smells before AI runs.",
+    speech:
+      "Regex locks in exact dates, budgets, and vague words like 'modern' or 'ASAP' before AI runs.",
     icon: ScanSearch,
   },
   {
-    title: "Launch a grounded plan",
+    title: "2-Tier Playbook Retrieval",
     description:
-      "Open a 4-tab workbench with a quote-backed scope audit, editable 6-part brief, confirmed deliverables, and copy-ready questions.",
-    speech: "Zero hallucinations dressed up as facts. Ready to send to your client.",
+      "Always applies the 5 Universal Pillars and adds domain probes only when confidence reaches ≥ 0.75 (negation-safe).",
+    speech:
+      "5 Universal Pillars always run. Domain probes join only at 75%+ confidence, ignoring negations.",
+    icon: Layers,
+  },
+  {
+    title: "Structured Auditor LLM",
+    description:
+      "Isolates client text in <untrusted_client_request> XML tags with Gemini JSON schema decoding, Zod validation, and 1 repair retry.",
+    speech:
+      "Gemini reads isolated client data under strict JSON schema — with zero room for prompt injection.",
+    icon: Sparkles,
+  },
+  {
+    title: "Quote-Verification Guardrail",
+    description:
+      "Verifies every claimed quote verbatim (exact or offset-mapped normalized) and blocks fabricated claims from Confirmed.",
+    speech:
+      "No exact quote in the message? Blocked programmatically. Hallucinations never enter Confirmed.",
+    icon: ShieldCheck,
+  },
+  {
+    title: "Workspace Compiler",
+    description:
+      "Pure TypeScript compiles the 6-part editable brief, confirmed-only checklist, 4–6 P0/P1 questions, and Readiness Score.",
+    speech:
+      "Everything compiles into 4 synced tabs with 0% unverified checklist leakage.",
     icon: FileCheck2,
   },
 ];
@@ -77,7 +106,6 @@ export default function BriefReadyLanding() {
 
                 <nav className="site-nav" aria-label="Main navigation">
                   <a href="#how-it-works">How it works</a>
-                  <a href="#why-briefready">Why BriefReady</a>
                   <a href="#start-audit">Live Auditor</a>
                 </nav>
 
@@ -132,21 +160,6 @@ export default function BriefReadyLanding() {
                     <ArrowDown size={15} aria-hidden="true" />
                   </a>
                 </div>
-
-                <div className="hero-proof-row">
-                  <span className="hero-proof-item">
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    Every claim tied to verbatim client quotes
-                  </span>
-                  <span className="hero-proof-item">
-                    <ShieldCheck size={15} aria-hidden="true" />
-                    Zero assumed deliverables
-                  </span>
-                  <span className="hero-proof-item">
-                    <WifiOff size={15} aria-hidden="true" />
-                    Offline rules mode included
-                  </span>
-                </div>
               </motion.div>
 
               <motion.div
@@ -189,7 +202,7 @@ export default function BriefReadyLanding() {
                 <div>
                   <div className="hero-eyebrow">
                     <span className="hero-eyebrow-dot" aria-hidden="true" />
-                    Three-Step Audit Pipeline
+                    6-Stage Hybrid Pipeline
                   </div>
                   <h2>
                     From &ldquo;what do they mean?&rdquo;
@@ -197,10 +210,6 @@ export default function BriefReadyLanding() {
                     to &ldquo;here&apos;s the verified plan.&rdquo;
                   </h2>
                 </div>
-                <p>
-                  Select a stage to preview how Briefy audits every client brief without
-                  inventing requirements.
-                </p>
               </div>
 
               <div className="workflow-grid">
@@ -223,10 +232,6 @@ export default function BriefReadyLanding() {
                       </span>
                       <span className="workflow-title">{lesson.title}</span>
                       <span className="workflow-desc">{lesson.description}</span>
-                      <span className="workflow-link">
-                        {active ? "Briefy is explaining this" : "Preview stage"}
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </span>
                     </button>
                   );
                 })}
@@ -359,22 +364,6 @@ export default function BriefReadyLanding() {
                 </div>
               </div>
             </section>
-
-            <footer className="site-footer">
-              <a className="brand" href="#home">
-                <span className="brand-mark">
-                  <Check size={16} strokeWidth={3} />
-                </span>
-                <span>
-                  brief<span className="brand-accent">ready</span>
-                </span>
-              </a>
-              <span>Anti-Hallucination Scope Auditor · Quote-grounded by design</span>
-              <a className="btn-ghost btn-ghost--sm" href="#start-audit">
-                <Sparkles size={13} aria-hidden="true" />
-                <span>Start Your Audit</span>
-              </a>
-            </footer>
           </main>
         )}
       </div>
